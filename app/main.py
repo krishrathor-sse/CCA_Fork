@@ -2,12 +2,13 @@ from fastapi import FastAPI, HTTPException, Request, File, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import tempfile
-import os
+import os,shutil
 import json
 from pydub import AudioSegment
 
 # Custom Imports
 from .CCGemini import AudioAnalyticsController,configparser
+from .Helper import Helper
 from .logger import InfoLogger,ErrorLogger
 
 app = FastAPI(title="Audio Analysis")
@@ -38,15 +39,21 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
         config.read("config.ini")
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
+        temp_chunk_file = config.get("PATH", "temp_chunk_file") 
+        os.makedirs(temp_chunk_file, exist_ok=True)
+        temp_json_file = config.get("PATH", "temp_json_file")
+        os.makedirs(temp_json_file, exist_ok=True)
         prompt = (
             "You are an expert audio analyst. Your task is to transcribe the following audio "
             "and perform speaker diarization, sentiment analysis, and emotion analysis for each speaker's turn. "
             "Return the result as a single JSON object with a list of entries, where each entry represents a speaker's turn. "
             "Each JSON entry must have the following keys: "
+            "Identify which speaker is the **Agent (company representative)** and which one is the **Customer**."
             "'start_time', 'end_time', 'speaker', 'transcription', 'sentiment_label', 'sentiment_score', 'emotion_label'. "
             "For sentiment, use labels: 'positive', 'negative', or 'neutral'. "
             "For emotion, use labels: 'joy', 'anger', 'sadness', 'surprise', 'fear', 'neutral'."
         )
+
         # Save uploaded file to a temporary location
         with tempfile.NamedTemporaryFile(delete=True, dir=temp_dir, suffix=os.path.splitext(audio.filename)[1]) as tmp:
 
@@ -65,12 +72,29 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                     errorLogger.log(f"Error during audio analysis: {e}")
                     return JSONResponse(content={"error": str(e)}, status_code=500)
             else:
-                pass
+                # Split audio into chunks and analyze each chunk
+                helper = Helper()
+                helper.split_audio(audio_info)
+                all_results = []
+                for chunk in os.listdir(temp_chunk_file):
+                    try:
+                        if chunk.endswith(".wav"):
+                            audio_file_path = os.path.join(temp_chunk_file, chunk)
+                            audio_data = detect.read_audio(audio_file_path)
+                            results = detect.analyze_audio(audio_data, prompt)
+                            # Merge results in memory
+                            all_results=helper.merge_results(results, all_results, chunk)
+                    except Exception as e:
+                        errorLogger.log(f"Error processing chunk {chunk}: {e}")
+                infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
+
 
     except Exception as e:
         errorLogger.log(f"Error processing uploaded audio: {e}")
         return JSONResponse(content={"error": str(e)}, status_code=500)
-    
+    finally:
+        shutil.rmtree(temp_chunk_file, ignore_errors=True)
+        # shutil.rmtree(temp_json_file, ignore_errors=True)
 
     return JSONResponse(content=all_results)
 

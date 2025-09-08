@@ -17,7 +17,7 @@ class AudioAnalyticsController:
 
         # Dotenv for configuration
         load_dotenv()
-        self.api_key = "AIzaSyCvJFZrLLv1AugExizIDfu3RD4_z403r_8"
+        self.api_key = os.getenv("GENAI_API_KEY")
         genai.configure(api_key=self.api_key)
         self.model = genai.GenerativeModel("gemini-2.5-flash")
         self.logger = InfoLogger(__name__)
