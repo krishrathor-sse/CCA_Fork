@@ -21,7 +21,7 @@ class AudioAnalyticsController:
         genai.configure(api_key=self.api_key)
         self.model = genai.GenerativeModel("gemini-2.5-flash")
         self.logger = InfoLogger(__name__)
-        self.error_logger = ErrorLogger(__name__)
+        self.error_logger = ErrorLogger("error")
 
     def read_audio(self, audio_file):
         try:

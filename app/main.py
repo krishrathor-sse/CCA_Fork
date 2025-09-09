@@ -1,15 +1,15 @@
-from fastapi import FastAPI, HTTPException, Request, File, UploadFile
+from fastapi import FastAPI, Request, File, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import tempfile
 import os,shutil
-import json
+
 from pydub import AudioSegment
 
 # Custom Imports
-from .CCGemini import AudioAnalyticsController,configparser
-from .Helper import Helper
-from .logger import InfoLogger,ErrorLogger
+from .src.CCGemini import AudioAnalyticsController,configparser
+from .src.Helper import Helper
+from .src.logger import InfoLogger,ErrorLogger
 
 app = FastAPI(title="Audio Analysis")
 
@@ -28,11 +28,12 @@ app.add_middleware(
 async def check_audio(request: Request, audio: UploadFile = File(...)):
     '''Checks the uploaded audio for Sentiment and Emotion.'''
     infoLogger = InfoLogger(__name__)
-    errorLogger = ErrorLogger(__name__)
+    errorLogger = ErrorLogger("error")
     client_ip = request.client.host if request.client else "unknown"
     infoLogger.log(f"Received audio upload from IP: {client_ip}")
 
     detect = AudioAnalyticsController()
+    helper = Helper()
 
     try:
         config = configparser.ConfigParser()
@@ -56,10 +57,12 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
 
         # Save uploaded file to a temporary location
         with tempfile.NamedTemporaryFile(delete=True, dir=temp_dir, suffix=os.path.splitext(audio.filename)[1]) as tmp:
-
+            
             details = await audio.read()
             tmp_path = tmp.name
             tmp.write(details)
+            if tmp_path.endswith(".mp4"):
+                tmp_path = helper.video_to_audio(tmp_path)
 
             audio_info = AudioSegment.from_file(tmp_path)
 
@@ -73,7 +76,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                     return JSONResponse(content={"error": str(e)}, status_code=500)
             else:
                 # Split audio into chunks and analyze each chunk
-                helper = Helper()
+                
                 helper.split_audio(audio_info)
                 all_results = []
                 for chunk in os.listdir(temp_chunk_file):
@@ -84,9 +87,12 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                             results = detect.analyze_audio(audio_data, prompt)
                             # Merge results in memory
                             all_results=helper.merge_results(results, all_results, chunk)
+
                     except Exception as e:
                         errorLogger.log(f"Error processing chunk {chunk}: {e}")
+                
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
+                helper.save_results(all_results, os.path.join(temp_json_file, "all_segments_merged_CA.json"))
 
 
     except Exception as e:
@@ -94,7 +100,8 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
         return JSONResponse(content={"error": str(e)}, status_code=500)
     finally:
         shutil.rmtree(temp_chunk_file, ignore_errors=True)
-        # shutil.rmtree(temp_json_file, ignore_errors=True)
+        shutil.rmtree(temp_json_file, ignore_errors=True)
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
     return JSONResponse(content=all_results)
 

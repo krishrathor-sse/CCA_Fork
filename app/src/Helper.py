@@ -1,7 +1,6 @@
 import os,json
 import configparser
-import pandas as pd
-from glob import glob
+from moviepy import VideoFileClip
 from pydub.silence import split_on_silence
 
 from .logger import InfoLogger,ErrorLogger
@@ -10,7 +9,7 @@ from .logger import InfoLogger,ErrorLogger
 class Helper:
     def __init__(self):
         self.infoLogger = InfoLogger(__name__)
-        self.errorLogger = ErrorLogger(__name__)
+        self.errorLogger = ErrorLogger("error")
         config = configparser.ConfigParser()
         config.read("config.ini")
         self.temp_chunk_file = config.get("PATH", "temp_chunk_file")
@@ -34,6 +33,12 @@ class Helper:
             except Exception:
                 pass
         return 0.0
+
+    def video_to_audio(self, video_path):
+        audio_path = video_path.replace(".mp4", ".wav")
+        video = VideoFileClip(video_path)
+        video.audio.write_audiofile(audio_path)
+        return audio_path
 
     def split_audio(self, audio):
         # audio = AudioSegment.from_file(audio_path)
@@ -64,15 +69,15 @@ class Helper:
 
         # Save metadata as JSON alongside chunks
         self.metadata_file = os.path.join(self.temp_json_file, "chunk_metadata.json")
-        with open(self.metadata_file, "w") as f:
-            json.dump(chunk_metadata, f, indent=4)
+        self.save_results(chunk_metadata, self.metadata_file)
         self.infoLogger.log(f"Audio split into {len(chunks)} chunks, metadata saved to {self.metadata_file}")
         return 
     
     def save_results(self, results, filename):
-        results_file_path = os.path.join(self.temp_json_file, f"results_{os.path.splitext(filename)[0]}.json")
-        with open(results_file_path, "w", encoding="utf-8") as f:
+
+        with open(filename, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2)
+        self.infoLogger.log(f"Results saved to {filename}")
 
     def merge_results(self,result,all_result,chunk):
 
@@ -110,7 +115,4 @@ class Helper:
 
 
         all_segments = sorted(all_result, key=lambda x: x["start_time"])
-        merged_path = os.path.join(self.temp_json_file, "all_segments_merged_CA.json")
-        with open(merged_path, "w", encoding="utf-8") as f:
-            json.dump(all_segments, f, ensure_ascii=False, indent=2)
         return all_segments

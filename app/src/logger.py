@@ -7,7 +7,7 @@ import os
 from logging.handlers import TimedRotatingFileHandler
 
 # Define a single root directory for all logs
-LOGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "logs"))
+LOGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..","logs"))
 os.makedirs(LOGS_DIR, exist_ok=True)
 
 class InfoLogger:
