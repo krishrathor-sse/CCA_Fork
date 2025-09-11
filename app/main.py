@@ -49,8 +49,9 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
             "and perform speaker diarization, sentiment analysis, and emotion analysis for each speaker's turn. "
             "Return the result as a single JSON object with a list of entries, where each entry represents a speaker's turn. "
             "Each JSON entry must have the following keys: "
+            "All conversation should be translated to English accurately and add them in translated_transcription key. "
             "Identify which speaker is the **Agent (company representative)** and which one is the **Customer**."
-            "'start_time', 'end_time', 'speaker', 'transcription', 'sentiment_label', 'sentiment_score', 'emotion_label'. "
+            "'start_time', 'end_time', 'speaker', 'transcription', 'sentiment_label', 'sentiment_score', 'emotion_label', 'translated_transcription'. "
             "For sentiment, use labels: 'positive', 'negative', or 'neutral'. "
             "For emotion, use labels: 'joy', 'anger', 'sadness', 'surprise', 'fear', 'neutral'."
         )
@@ -58,6 +59,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
         # Save uploaded file to a temporary location
         with tempfile.NamedTemporaryFile(delete=True, dir=temp_dir, suffix=os.path.splitext(audio.filename)[1]) as tmp:
             
+            original_name=audio.filename
             details = await audio.read()
             tmp_path = tmp.name
             tmp.write(details)
@@ -92,7 +94,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                         errorLogger.log(f"Error processing chunk {chunk}: {e}")
                 
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
-                helper.save_results(all_results, os.path.join(temp_json_file, "all_segments_merged_CA.json"))
+            helper.save_results(all_results, os.path.join(temp_json_file,f"{temp_json_file}/{original_name}_final.json" ))
 
 
     except Exception as e:
@@ -101,7 +103,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
     finally:
         shutil.rmtree(temp_chunk_file, ignore_errors=True)
         shutil.rmtree(temp_json_file, ignore_errors=True)
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        shutil.rmtree(tmp_path, ignore_errors=True)
 
     return JSONResponse(content=all_results)
 

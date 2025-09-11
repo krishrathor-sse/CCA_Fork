@@ -24,6 +24,7 @@ class AudioAnalyticsController:
         self.error_logger = ErrorLogger("error")
 
     def read_audio(self, audio_file):
+        '''Reads audio file and uploads it to Gemini.'''
         try:
             response = genai.upload_file(path=audio_file)
             self.logger.log(f"Audio upload successful")
@@ -33,20 +34,21 @@ class AudioAnalyticsController:
             return {"error": str(e)}
 
     def analyze_audio(self, audio_file,prompt):
+        '''Analyzes the audio file using the provided prompt.'''
 
         # Generate the content from the prompt and the audio file
         self.logger.log("Sending request to Gemini model...")
         try:
             response = self.model.generate_content([prompt, audio_file])
-            self.logger.log(f"Gemini raw response: {response.text}")
+            self.logger.log("Received Gemini Response")
 
             # Extract the JSON string from the response
             json_response = response.text.strip("`json").strip("`").strip()
-            self.logger.log(f"Extracted JSON response: {json_response}")
+            # self.logger.log(f"Extracted JSON response: {json_response}")
             
             # Parse the JSON string into a Python object
             all_results = json.loads(json_response)
-            self.logger.log(f"Received results from Gemini: {all_results}")
+            # self.logger.log(f"Received results from Gemini: {all_results}")
 
     
         except json.JSONDecodeError as e:

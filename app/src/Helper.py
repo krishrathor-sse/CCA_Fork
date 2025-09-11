@@ -2,6 +2,7 @@ import os,json
 import configparser
 from moviepy import VideoFileClip
 from pydub.silence import split_on_silence
+from pydub import AudioSegment
 
 from .logger import InfoLogger,ErrorLogger
 
@@ -18,6 +19,7 @@ class Helper:
 
     @staticmethod
     def time_to_seconds(t):
+        '''Converts various time formats to seconds.'''
         if isinstance(t, (int, float)):
             return float(t)
         if isinstance(t, str):
@@ -35,13 +37,15 @@ class Helper:
         return 0.0
 
     def video_to_audio(self, video_path):
+        '''Converts a video file to audio format.'''
         audio_path = video_path.replace(".mp4", ".wav")
         video = VideoFileClip(video_path)
         video.audio.write_audiofile(audio_path)
         return audio_path
 
     def split_audio(self, audio):
-        # audio = AudioSegment.from_file(audio_path)
+        '''Splits audio into chunks based on silence.'''
+
         chunks = split_on_silence(
             audio,
             min_silence_len=2000,  # 2 sec
@@ -73,13 +77,88 @@ class Helper:
         self.infoLogger.log(f"Audio split into {len(chunks)} chunks, metadata saved to {self.metadata_file}")
         return 
     
+    def slice_and_save_audio_at_least_min_length(self,
+        audio, 
+        output_folder=None,
+        min_chunk_len_ms=5 * 60 * 1000
+    ):
+        """
+        Slices an audio file into chunks of at least a minimum length.
+
+        Args:
+            file_path (str): The path to the input audio file.
+            output_folder (str): The path to the folder where chunks will be saved.
+            silence_thresh_db (int): The volume threshold below which audio is considered silent.
+        """
+        # Create the output folder if it doesn't exist
+        if output_folder is None:
+            output_folder = self.temp_chunk_file
+        if not os.path.exists(output_folder):
+            os.makedirs(output_folder)
+            print(f"Created folder: {output_folder}")
+
+        # Step 1: Split the audio on silence
+        print("Splitting audio on silence...")
+        silent_split_chunks = split_on_silence(
+                audio,
+                min_silence_len=2000,  # 2 sec
+                silence_thresh=-30,    # adjust depending on audio
+                keep_silence=True
+            )
+
+        # Step 2: Combine chunks to meet the minimum length requirement
+        print("Combining chunks to meet minimum length...")
+        combined_chunks = []
+        cumulative_time = 0
+        current_chunk = AudioSegment.empty()
+        
+        for chunk in silent_split_chunks:
+            # If the current combined chunk is already long enough,
+            # or if the new chunk plus the current one will exceed the minimum,
+            # then finalize the current chunk and start a new one.
+            if len(current_chunk) > 0 and (len(current_chunk) + len(chunk) > min_chunk_len_ms):
+                combined_chunks.append(current_chunk)
+                current_chunk = chunk
+            else:
+                current_chunk += chunk
+                
+        # Add the last combined chunk to the list
+        if len(current_chunk) > 0:
+            combined_chunks.append(current_chunk)
+
+        # Step 3: Export the final chunks to the folder
+        chunk_metadata = []
+        print("Exporting final chunks...")
+        for i, chunk in enumerate(combined_chunks):
+            start_time = cumulative_time
+            end_time = start_time + len(chunk)  # use exact ms length
+            cumulative_time = end_time          # update for next chunk
+
+            chunk_name = f"{self.temp_chunk_file}/chunk_{start_time}_{end_time}.wav"
+
+            chunk_metadata.append({
+                "chunk_name": chunk_name,
+                "start_time_ms": start_time,
+                "end_time_ms": end_time
+            })
+
+            chunk.export(chunk_name,format="wav")
+
+        # Save metadata as JSON alongside chunks
+        self.metadata_file = os.path.join(self.temp_json_file, "chunk_metadata.json")
+        self.save_results(chunk_metadata, self.metadata_file)
+        self.infoLogger.log(f"Audio split into {len(combined_chunks)} chunks, metadata saved to {self.metadata_file}")
+        return
+    
     def save_results(self, results, filename):
+        '''Saves the results to a JSON file.'''
 
         with open(filename, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2)
         self.infoLogger.log(f"Results saved to {filename}")
 
     def merge_results(self,result,all_result,chunk):
+        '''Merges the results from the current chunk with the overall results.'''
 
         # Map chunk start/end times to their respective segments
         with open(self.metadata_file, "r") as f:
