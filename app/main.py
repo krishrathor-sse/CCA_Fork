@@ -79,7 +79,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
             else:
                 # Split audio into chunks and analyze each chunk
                 
-                helper.split_audio(audio_info)
+                helper.slice_and_save_audio_at_least_min_length(audio_info)
                 all_results = []
                 for chunk in os.listdir(temp_chunk_file):
                     try:
@@ -94,15 +94,15 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                         errorLogger.log(f"Error processing chunk {chunk}: {e}")
                 
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
-            helper.save_results(all_results, os.path.join(temp_json_file,f"{temp_json_file}/{original_name}_final.json" ))
+            helper.save_results(all_results, os.path.join(temp_json_file,f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json" ))
 
 
     except Exception as e:
         errorLogger.log(f"Error processing uploaded audio: {e}")
-        return JSONResponse(content={"error": str(e)}, status_code=500)
+        all_results={"error": str(e)}
     finally:
         shutil.rmtree(temp_chunk_file, ignore_errors=True)
-        shutil.rmtree(temp_json_file, ignore_errors=True)
+        # shutil.rmtree(temp_json_file, ignore_errors=True)
         shutil.rmtree(tmp_path, ignore_errors=True)
 
     return JSONResponse(content=all_results)
