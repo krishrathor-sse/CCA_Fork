@@ -128,6 +128,7 @@ class Helper:
 
         # Step 3: Export the final chunks to the folder
         chunk_metadata = []
+        chunk_names_list = []
         print("Exporting final chunks...")
         for i, chunk in enumerate(combined_chunks):
             start_time = cumulative_time
@@ -135,6 +136,7 @@ class Helper:
             cumulative_time = end_time          # update for next chunk
 
             chunk_name = f"{self.temp_chunk_file}/chunk_{start_time}_{end_time}.wav"
+            chunk_names_list.append(f"chunk_{start_time}_{end_time}.wav")
 
             chunk_metadata.append({
                 "chunk_name": chunk_name,
@@ -148,7 +150,7 @@ class Helper:
         self.metadata_file = os.path.join(self.temp_json_file, "chunk_metadata.json")
         self.save_results(chunk_metadata, self.metadata_file)
         self.infoLogger.log(f"Audio split into {len(combined_chunks)} chunks, metadata saved to {self.metadata_file}")
-        return
+        return chunk_names_list
     
     def save_results(self, results, filename):
         '''Saves the results to a JSON file.'''

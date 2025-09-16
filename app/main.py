@@ -78,17 +78,16 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                     return JSONResponse(content={"error": str(e)}, status_code=500)
             else:
                 # Split audio into chunks and analyze each chunk
-                
-                helper.slice_and_save_audio_at_least_min_length(audio_info)
+                chunks_names = helper.slice_and_save_audio_at_least_min_length(audio_info)
                 all_results = []
-                for chunk in os.listdir(temp_chunk_file):
+                for chunk in chunks_names:
                     try:
                         if chunk.endswith(".wav"):
                             audio_file_path = os.path.join(temp_chunk_file, chunk)
                             audio_data = detect.read_audio(audio_file_path)
                             results = detect.analyze_audio(audio_data, prompt)
                             # Merge results in memory
-                            all_results=helper.merge_results(results, all_results, chunk)
+                            all_results = helper.merge_results(results, all_results, chunk)
 
                     except Exception as e:
                         errorLogger.log(f"Error processing chunk {chunk}: {e}")
