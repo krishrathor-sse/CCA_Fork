@@ -1,9 +1,10 @@
+import multiprocessing
+import tempfile , time
+import os,shutil
 from fastapi import FastAPI, Request, File, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-import tempfile
-import os,shutil
-
+from functools import partial
 from pydub import AudioSegment
 
 # Custom Imports
@@ -77,21 +78,19 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                     errorLogger.log(f"Error during audio analysis: {e}")
                     return JSONResponse(content={"error": str(e)}, status_code=500)
             else:
-                # Split audio into chunks and analyze each chunk
+                # Split audio into chunks and analyze each chunk in parallel
+                num_procs = multiprocessing.cpu_count()-2
+                start=time.time()
                 chunks_names = helper.slice_and_save_audio_at_least_min_length(audio_info)
+                print(time.time()-start,"seconds to split audio")
                 all_results = []
-                for chunk in chunks_names:
-                    try:
-                        if chunk.endswith(".wav"):
-                            audio_file_path = os.path.join(temp_chunk_file, chunk)
-                            audio_data = detect.read_audio(audio_file_path)
-                            results = detect.analyze_audio(audio_data, prompt)
-                            # Merge results in memory
-                            all_results = helper.merge_results(results, all_results, chunk)
-
-                    except Exception as e:
-                        errorLogger.log(f"Error processing chunk {chunk}: {e}")
-                
+                start=time.time()
+                with multiprocessing.Pool(processes=num_procs) as pool:
+                    func = partial(detect.multiple_process_analyse_audio, prompt=prompt)
+                    all_results = pool.map(func, chunks_names)
+                # print(all_results)
+                all_results=helper.format_results(all_results)
+                print("Time taken for chunked processing:", time.time()-start)
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
             helper.save_results(all_results, os.path.join(temp_json_file,f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json" ))
 
@@ -102,7 +101,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
     finally:
         shutil.rmtree(temp_chunk_file, ignore_errors=True)
         # shutil.rmtree(temp_json_file, ignore_errors=True)
-        shutil.rmtree(tmp_path, ignore_errors=True)
+        os.remove(tmp_path)
 
     return JSONResponse(content=all_results)
 

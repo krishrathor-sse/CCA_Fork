@@ -197,3 +197,16 @@ class Helper:
 
         all_segments = sorted(all_result, key=lambda x: x["start_time"])
         return all_segments
+
+    def format_results(self,result):
+        '''Formats the results from the current chunks.'''
+
+        # Map chunk start/end times to their respective segments
+        all_result = []
+        for r in result:
+            for chunk, res in r.items():
+                if "error" in res:
+                    self.errorLogger.log(f"Error in chunk {chunk}: {res['error']}")
+                    continue
+                self.merge_results(res, all_result, chunk)
+        return all_result
