@@ -5,7 +5,8 @@ from fastapi import FastAPI, Request, File, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from functools import partial
-from pydub import AudioSegment
+# from pydub import AudioSegment
+import librosa
 
 # Custom Imports
 from .src.CCGemini import AudioAnalyticsController,configparser
@@ -67,9 +68,13 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
             if tmp_path.endswith(".mp4"):
                 tmp_path = helper.video_to_audio(tmp_path)
 
-            audio_info = AudioSegment.from_file(tmp_path)
+            # audio_info = AudioSegment.from_file(tmp_path)
+            y, sr = librosa.load(tmp_path, sr=None)
+            num_samples = len(y)             # total samples
+            audio_duration_in_sec = num_samples / sr
+            audio_info=(y,sr)
 
-            if audio_info.duration_seconds < 15 * 60:
+            if audio_duration_in_sec < 15 * 60:
                 try: 
                     audio_data = detect.read_audio(tmp_path)
                     all_results = detect.analyze_audio(audio_data, prompt)
@@ -81,7 +86,8 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
                 # Split audio into chunks and analyze each chunk in parallel
                 num_procs = multiprocessing.cpu_count()-2
                 start=time.time()
-                chunks_names = helper.slice_and_save_audio_at_least_min_length(audio_info)
+                # chunks_names = helper.slice_and_save_audio_at_least_min_length(audio_info)
+                chunks_names=helper.slice_and_save_audio_librosa(audio_info,)
                 print(time.time()-start,"seconds to split audio")
                 all_results = []
                 start=time.time()
@@ -101,7 +107,8 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
     finally:
         shutil.rmtree(temp_chunk_file, ignore_errors=True)
         # shutil.rmtree(temp_json_file, ignore_errors=True)
-        os.remove(tmp_path)
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
     return JSONResponse(content=all_results)
 
