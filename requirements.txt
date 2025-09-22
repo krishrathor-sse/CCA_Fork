@@ -32,4 +32,5 @@ speechbrain==1.0.3
 torch==2.8.0
 torchaudio==2.8.0
 uvicorn==0.35.0
-
+librosa==0.10.1
+transformers==4.44.2
