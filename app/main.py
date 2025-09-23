@@ -26,8 +26,12 @@ app.add_middleware(
     allow_headers=["*"],          # Allows all headers
 )
 
-@app.post("/analyse-audio", tags=["Audio Analysis"])
-async def check_audio(request: Request, audio: UploadFile = File(...)):
+config = configparser.ConfigParser()
+config.read("config.ini")
+
+
+@app.post("/api/transcribe", tags=["Transcription Generation"])
+async def audio_transcription(request: Request, audio: UploadFile = File(...)):
     '''Checks the uploaded audio for Sentiment and Emotion.'''
     infoLogger = InfoLogger(__name__)
     errorLogger = ErrorLogger("error")
@@ -38,8 +42,6 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
     helper = Helper()
 
     try:
-        config = configparser.ConfigParser()
-        config.read("config.ini")
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
         temp_chunk_file = config.get("PATH", "temp_chunk_file") 
@@ -51,6 +53,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
             "and perform speaker diarization, sentiment analysis, and emotion analysis for each speaker's turn. "
             "Return the result as a single JSON object with a list of entries, where each entry represents a speaker's turn. "
             "Each JSON entry must have the following keys: "
+            "**Name Identification**: If a speaker states their name (e.g., 'My name is Priya'), replace their generic label (like 'Customer') with their actual name for all their subsequent dialogue segments."
             "All conversation should be translated to English accurately and add them in translated_transcription key. "
             "Identify which speaker is the **Agent (company representative)** and which one is the **Customer**."
             "'start_time', 'end_time', 'speaker', 'transcription', 'sentiment_label', 'sentiment_score', 'emotion_label', 'translated_transcription'. "
@@ -112,3 +115,7 @@ async def check_audio(request: Request, audio: UploadFile = File(...)):
 
     return JSONResponse(content=all_results)
 
+@app.post("/api/analyse-transcription", tags=["Transcription Analysis"])
+async def analyse_transcription(request: Request, transciption: UploadFile = File(...)):
+    
+    pass

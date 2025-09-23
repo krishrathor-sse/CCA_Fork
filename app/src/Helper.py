@@ -1,11 +1,13 @@
 import os,json
 import configparser
 from moviepy import VideoFileClip
-# from pydub.silence import split_on_silence
-# from pydub import AudioSegment
-
 import soundfile as sf
 import numpy as np
+import re
+import yaml
+from pypdf import PdfReader
+from typing import List, Dict, Union
+from pathlib import PosixPath, Path
 from .logger import InfoLogger,ErrorLogger
 
 
@@ -45,81 +47,6 @@ class Helper:
         video.audio.write_audiofile(audio_path)
         return audio_path
 
-    # ########## Extra code just for back up #############
-    # def slice_and_save_audio_at_least_min_length(self,
-    #     audio, 
-    #     output_folder=None,
-    #     min_chunk_len_ms=5 * 60 * 1000
-    # ):
-    #     """
-    #     Slices an audio file into chunks of at least a minimum length.
-
-    #     Args:
-    #         file_path (str): The path to the input audio file.
-    #         output_folder (str): The path to the folder where chunks will be saved.
-    #         silence_thresh_db (int): The volume threshold below which audio is considered silent.
-    #     """
-    #     # Create the output folder if it doesn't exist
-    #     if output_folder is None:
-    #         output_folder = self.temp_chunk_file
-    #     if not os.path.exists(output_folder):
-    #         os.makedirs(output_folder)
-    #         print(f"Created folder: {output_folder}")
-
-    #     # Step 1: Split the audio on silence
-    #     print("Splitting audio on silence...")
-    #     silent_split_chunks = split_on_silence(
-    #             audio,
-    #             min_silence_len=2000,  # 2 sec
-    #             silence_thresh=-30,    # adjust depending on audio
-    #             keep_silence=True
-    #         )
-
-    #     # Step 2: Combine chunks to meet the minimum length requirement
-    #     print("Combining chunks to meet minimum length...")
-    #     combined_chunks = []
-    #     cumulative_time = 0
-    #     current_chunk = AudioSegment.empty()
-        
-    #     for chunk in silent_split_chunks:
-    #         # If the current combined chunk is already long enough,
-    #         # or if the new chunk plus the current one will exceed the minimum,
-    #         # then finalize the current chunk and start a new one.
-    #         if len(current_chunk) > 0 and (len(current_chunk) + len(chunk) > min_chunk_len_ms):
-    #             combined_chunks.append(current_chunk)
-    #             current_chunk = chunk
-    #         else:
-    #             current_chunk += chunk
-                
-    #     # Add the last combined chunk to the list
-    #     if len(current_chunk) > 0:
-    #         combined_chunks.append(current_chunk)
-
-    #     # Step 3: Export the final chunks to the folder
-    #     chunk_metadata = []
-    #     chunk_names_list = []
-    #     print("Exporting final chunks...")
-    #     for i, chunk in enumerate(combined_chunks):
-    #         start_time = cumulative_time
-    #         end_time = start_time + len(chunk)  # use exact ms length
-    #         cumulative_time = end_time          # update for next chunk
-
-    #         chunk_name = f"{self.temp_chunk_file}/chunk_{start_time}_{end_time}.wav"
-    #         chunk_names_list.append(f"chunk_{start_time}_{end_time}.wav")
-
-    #         chunk_metadata.append({
-    #             "chunk_name": chunk_name,
-    #             "start_time_ms": start_time,
-    #             "end_time_ms": end_time
-    #         })
-
-    #         chunk.export(chunk_name,format="wav")
-
-    #     # Save metadata as JSON alongside chunks
-    #     self.metadata_file = os.path.join(self.temp_json_file, "chunk_metadata.json")
-    #     self.save_results(chunk_metadata, self.metadata_file)
-    #     self.infoLogger.log(f"Audio split into {len(combined_chunks)} chunks, metadata saved to {self.metadata_file}")
-    #     return chunk_names_list
     
     def slice_and_save_audio_librosa(self,audio_info, min_silence_len=1.0, silence_thresh_db=-30,min_length=5.0*60):
         """
@@ -291,3 +218,102 @@ class Helper:
                     continue
                 self.merge_results(res, all_result, chunk)
         return all_result
+    
+    # --- HELPER FUNCTION FOR ROBUST JSON PARSING ---
+    @staticmethod
+    def extract_json_from_text(text: str) -> str:
+        """
+        Finds and extracts the first valid JSON block (dict or list) from a string.
+        Handles markdown code fences (```json ... ```) as well.
+        """
+        # First, try to find a JSON block within markdown fences
+        match = re.search(r"```json\s*([\s\S]*?)\s*```", text)
+        if match:
+            return match.group(1)
+
+        # If no markdown fence, find the first '{' or '[' and the last '}' or ']'
+        start_bracket = -1
+        end_bracket = -1
+
+        first_curly = text.find('{')
+        first_square = text.find('[')
+
+        if first_curly == -1 and first_square == -1:
+            return None  # No JSON object or array found
+
+        if first_curly != -1 and (first_square == -1 or first_curly < first_square):
+            start_bracket = first_curly
+            end_bracket = text.rfind('}')
+        else:
+            start_bracket = first_square
+            end_bracket = text.rfind(']')
+
+        if start_bracket != -1 and end_bracket != -1 and end_bracket > start_bracket:
+            return text[start_bracket: end_bracket + 1]
+
+        return None  # Return None if no valid block is found
+
+
+class FileParser:
+    def __init__(self):
+        self.infoLogger = InfoLogger(__name__)
+        self.errorLogger = ErrorLogger("error")
+        config = configparser.ConfigParser()
+        config.read("config.ini")
+        self.temp_chunk_file = config.get("PATH", "temp_chunk_file")
+        self.temp_json_file = config.get("PATH", "temp_json_file")
+        self.metadata_file = None
+
+    def parse_sop_pdf(self,file_path: str) -> List[str]:
+        """
+        Parses a PDF file and extracts text from each page as a list of SOP points.
+        Assumes each major point is on a new line or can be reasonably split.
+        """
+        self.infoLogger.log(f"Parsing SOP PDF: {file_path}")
+        try:
+            reader = PdfReader(file_path)
+            sop_points = []
+            for page in reader.pages:
+                text = page.extract_text()
+                # A simple split by newline. You can use more complex logic if needed.
+                points = [p.strip() for p in text.split('\n') if p.strip()]
+                sop_points.extend(points)
+            self.infoLogger.log(f"Successfully parsed {len(sop_points)} SOP points.")
+            return sop_points
+        except Exception as e:
+            self.errorLogger.log(f"Error parsing PDF {file_path}: {e}")
+            return []
+
+    def parse_questionnaire_yaml(self,file_path: str) -> Dict:
+        """
+
+        Parses a YAML file containing the business questionnaire.
+        """
+        self.infoLogger.log(f"Parsing Questionnaire YAML: {file_path}")
+        try:
+            with open(file_path, 'r') as stream:
+                questionnaire = yaml.safe_load(stream)
+            self.infoLogger.log("Successfully parsed questionnaire.")
+            return questionnaire
+        except Exception as e:
+            self.errorLogger.log(f"Error parsing YAML {file_path}: {e}")
+            return {}
+
+
+    def transcript_available(self,filename: str, transcript_name: str, output_path: PosixPath) -> Union[None, dict]:
+        """
+        Checks if the transcript data contains a valid transcript.
+        """
+        transcript_file = output_path / (Path(filename).stem + f"_{transcript_name}.json")
+        self.infoLogger.log ("Checking for existing transcript file at:", transcript_file)
+        if not transcript_file.exists():
+            return None
+        try:
+            with open(transcript_file, 'r') as f:
+                transcript_data = json.load(f)
+            return {
+                "transcript_data": transcript_data
+            }
+        except Exception as e:
+            self.errorLogger.log ("File exists but could not be read:", e)
+            return None
