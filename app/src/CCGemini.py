@@ -45,7 +45,7 @@ class AudioAnalyticsController:
             self.logger.log("Received Gemini Response")
 
             # Extract the JSON string from the response
-            json_response = response.text.strip("`json").strip("`").strip()
+            json_response = Helper.extract_json_from_text(response.text)
             # self.logger.log(f"Extracted JSON response: {json_response}")
             
             # Parse the JSON string into a Python object

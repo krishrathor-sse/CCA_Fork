@@ -212,7 +212,7 @@ async def full_audio_analysis(request: Request, audio: UploadFile = File(...)):
         transcription_response = await audio_transcription(request, audio)
         
         if "error" in transcription_response.body.decode("utf-8"):
-            print("Transcription Error:", transcription_response.body.decode("utf-8"))
+
             return transcription_response  # Return error if transcription failed
         else:
             transcription_data = json.loads(transcription_response.body.decode("utf-8"))
@@ -253,8 +253,8 @@ async def ask_question(request: QuestionRequest):
     infoLogger = InfoLogger(__name__)
     errorLogger = ErrorLogger("error")
     try:
-        anser_agent= AudioAgentController()
-        result = await anser_agent.agent_rag_question_answerer(request.transcript_text, request.question)
+        answer_agent= AudioAgentController()
+        result = await answer_agent.agent_rag_question_answerer(request.transcript_text, request.question)
         infoLogger.log("Question answered successfully.")
         return result
     except Exception as e:
