@@ -3,19 +3,46 @@
 This project provides analytics for sales person contact centers, focusing on key metrics such as call volume, response times, customer satisfaction, and conversion rates. It enables sales teams to monitor performance, identify trends, and optimize customer interactions for improved sales outcomes.
 
 ##### Features
-- FastAPI backend for audio analysis
-- Google Gemini API for Diarization and Sentiment and emotion detection
-- Async processing for efficient API response
-- JSON output for easy integration
-- Secure data storage and privacy compliance
+    - FastAPI backend for audio analysis
+    - Google Gemini API for Diarization and Sentiment and emotion detection
+    - Async processing for efficient API response
+    - JSON output for easy integration
+    - Secure data storage and privacy compliance
 
 
 ### To Run
 
-1. Fill out your .env file according to .env.template.
-2. Create a venv [env] and pip install -r requirements.txt there and activate it by running <source [env]/bin/activate>.
-3. Then Run <uvicorn main:app --host 0.0.0.0 --port [any port]>
-4. Follow the public link or localhost link, switch to /docs endpoint and try the /check API. Get result in json format
+#### Terminal 1: Start the backend Server
+
+    1. Fill out your .env file according to .env.template.
+    2. Create a venv [env] and pip install -r requirements.txt there and activate it by running <source [env]/bin/activate>.
+    3. Then Run <uvicorn main:app --host 0.0.0.0 --port [any port]>
+    4. Follow the public link or localhost link, switch to /docs endpoint and try the /check API. Get result in json format
+
+#### Terminal 2: Start the Frontend Server
+
+    1.  Open a **new terminal window**.
+    2.  Navigate **into the `frontend` directory**:
+        ```bash
+        cd frontend
+        ```
+    3.  Start the simple Python web server on port `8001`:
+        ```bash
+        # For Python 3
+        python -m http.server 8001
+        ```
+    4.  Keep this terminal running as well.
+
+##### How to Test the Code
+
+    1.  Open your web browser (Chrome, Firefox, Edge) and navigate to:
+        **`http://localhost:8001`**
+
+    2.  You should see the DialogIQ homepage.
+    3.  Use the form to upload an audio file (.mp3, .wav, etc.).
+    4.  Click the "Analyze Call" button to process the audio.
+    5.  Once the analysis is complete, the results will be displayed on the page.
+    6.  Navigate through the different tabs to view the script adherence details, the scoring questionnaire, and to use the interactive "Ask Specific Questions" chat.
 
 
 ### File Descriptions
@@ -32,3 +59,9 @@ This project provides analytics for sales person contact centers, focusing on ke
 
 ##### notebook Directory
 - **cc.ipynb**: Jupyter notebook demonstrating usage of the API for audio analytics. Includes example requests, response parsing, and visualization of key metrics such as call duration, sentiment trends, and speaker activity. Useful for experimentation, prototyping, and showcasing project capabilities.
+
+##### Frontend Directory
+- **index.html**: Main HTML file for the web interface; provides the structure for uploading audio files and displaying analysis results.
+- **app.js**: Handles frontend logic, including form submission, API requests, and dynamic updates to the UI based on analysis results.
+- **style.css**: Contains styles for the web interface, ensuring a clean and responsive user experience.
+- **assets/**: Directory for static assets such as images, icons, and audio samples used in the frontend.
