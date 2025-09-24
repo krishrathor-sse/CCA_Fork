@@ -21,6 +21,33 @@ class Helper:
         self.temp_json_file = config.get("PATH", "temp_json_file")
         self.metadata_file = None
 
+    def load_sop_yaml(self, file_path):
+        '''Loads a YAML file and returns the content as a dictionary.'''
+        try:
+            with open(file_path, 'r') as stream:
+                data = yaml.safe_load(stream)
+                points=[item['point'] for item in data.get('sop_checklist', [])]
+            return {'points': points}
+        except Exception as e:
+            self.errorLogger.log(f"Error loading YAML file {file_path}: {e}")
+            return {'error': str(e)}
+        
+    def parse_questionnaire_yaml(self,file_path: str) -> Dict:
+        """
+
+        Parses a YAML file containing the business questionnaire.
+        """
+        print(f"Parsing Questionnaire YAML: {file_path}")
+        try:
+            with open(file_path, 'r') as stream:
+                questionnaire = yaml.safe_load(stream)
+            print("Successfully parsed questionnaire.")
+            return questionnaire
+        except Exception as e:
+            print(f"Error parsing YAML {file_path}: {e}")
+            return {'error': str(e)}
+
+        
     @staticmethod
     def time_to_seconds(t):
         '''Converts various time formats to seconds.'''

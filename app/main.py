@@ -1,15 +1,19 @@
 import multiprocessing
 import tempfile , time
 import os,shutil
-from fastapi import FastAPI, Request, File, UploadFile
+import json,yaml
+import librosa
+import asyncio,io
+from fastapi import FastAPI, HTTPException, Request, File, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from functools import partial
-# from pydub import AudioSegment
-import librosa
+from pathlib import Path
+from pydantic import BaseModel
+
 
 # Custom Imports
-from .src.CCGemini import AudioAnalyticsController,configparser
+from .src.CCGemini import AudioAnalyticsController,configparser,AudioAgentController
 from .src.Helper import Helper
 from .src.logger import InfoLogger,ErrorLogger
 
@@ -28,6 +32,30 @@ app.add_middleware(
 
 config = configparser.ConfigParser()
 config.read("config.ini")
+
+# --- Pydantic Models for request bodies ---
+class QuestionRequest(BaseModel):
+    transcript_text: str
+    question: str
+
+
+@app.get("/")
+def read_root():
+    return {"status": "Call Analytics API is running."}
+
+
+@app.get("/api/sop")
+def get_sop():
+    """Endpoint to read and return the current SOP YAML file."""
+    try:
+        sop_file = config.get("FILE", "sop_file")
+        with open(sop_file, 'r') as f:
+            sop_data = yaml.safe_load(f)
+        return sop_data
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="SOP file not found.")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/transcribe", tags=["Transcription Generation"])
@@ -54,9 +82,9 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
             "Return the result as a single JSON object with a list of entries, where each entry represents a speaker's turn. "
             "Each JSON entry must have the following keys: "
             "**Name Identification**: If a speaker states their name (e.g., 'My name is Priya'), replace their generic label (like 'Customer') with their actual name for all their subsequent dialogue segments."
-            "All conversation should be translated to English accurately and add them in translated_transcription key. "
+            "All conversation should be translated to English accurately and add them in transcript_english key. "
             "Identify which speaker is the **Agent (company representative)** and which one is the **Customer**."
-            "'start_time', 'end_time', 'speaker', 'transcription', 'sentiment_label', 'sentiment_score', 'emotion_label', 'translated_transcription'. "
+            "'start_time', 'end_time', 'speaker', 'transcript', 'sentiment_label', 'sentiment_score', 'emotion_label', 'transcript_english'. "
             "For sentiment, use labels: 'positive', 'negative', or 'neutral'. "
             "For emotion, use labels: 'joy', 'anger', 'sadness', 'surprise', 'fear', 'neutral'."
         )
@@ -116,6 +144,119 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
     return JSONResponse(content=all_results)
 
 @app.post("/api/analyse-transcription", tags=["Transcription Analysis"])
-async def analyse_transcription(request: Request, transciption: UploadFile = File(...)):
+async def analyse_transcription(request: Request, transcription: UploadFile = File(...)):
+    '''Analyzes the provided transcription for Script Adherence, Lead Scoring, and answers specific questions.'''
+    infoLogger = InfoLogger(__name__)
+    errorLogger = ErrorLogger("error")
+    client_ip = request.client.host if request.client else "unknown"
+    infoLogger.log(f"Received transcription analysis request from IP: {client_ip}")
+
+    analyse = AudioAgentController()
+    helper = Helper()
+
+    try:
+        temp_dir = config.get("PATH", "temp_dir")
+        os.makedirs(temp_dir, exist_ok=True)
+        temp_json_file = config.get("PATH", "temp_json_file")
+        os.makedirs(temp_json_file, exist_ok=True)
+        questionnaire_file = config.get("FILE", "questionans_file")
+        persona_questionnaire_file = config.get("FILE", "persona_questionnaire_file")
+        sop_scheduling_file = config.get("FILE", "sop_scheduling_file")
+
+        try:
+            # print(os.getcwd(),sop_scheduling_file,questionnaire_file)
+            sop_points=helper.load_sop_yaml(sop_scheduling_file)
+            questionnaire=helper.parse_questionnaire_yaml(questionnaire_file)
+            persona_guidelines = helper.parse_questionnaire_yaml(persona_questionnaire_file)
+
+            
+        except Exception as e:
+            errorLogger.log(f"Error loading SOP or questionnaire files: {e}")
+            return JSONResponse(content={"error": "Failed to load SOP or questionnaire files."}, status_code=500)
+        # 3. Run the full pipeline
+        content = await transcription.read()
+        text = content.decode("utf-8")
+        transcript_data = json.loads(text)
+        # Step 2: Run enrichment agents in parallel
+        enrichment_tasks_names = ["Persona Analysis", "SOP Adherence", "Lead Scoring"]
+        start=time.time()
+        enrichment_tasks = [
+            analyse.agent_02a_persona_analyzer(transcript_data,persona_guidelines),
+            analyse.agent_02b_sop_adherence(transcript_data, sop_points),
+            analyse.agent_02c_lead_scoring(transcript_data, questionnaire)
+        ]
+        enrichment_results = await asyncio.gather(*enrichment_tasks)
+        print("Time taken for enrichment tasks:", time.time()-start)
+        # Step 3: Aggregate results
+        final_call_record={'transcription':transcript_data}
+        for index, result in enumerate(enrichment_results):
+            final_call_record.update(result)
+            with open(os.path.join(temp_json_file, (Path(transcription.filename).stem + f"_{enrichment_tasks_names[index]}.json")), 'w') as f:
+                json.dump(final_call_record, f)
+
+        return final_call_record
+
+    except Exception as e:
+        errorLogger.log(f"Error during transcription analysis: {e}")
+        raise HTTPException(status_code=500, detail=f"An error occurred during processing: {e}")
     
-    pass
+@app.post("/api/full-analysis", tags=["Full Audio Analysis"])
+async def full_audio_analysis(request: Request, audio: UploadFile = File(...)):
+    '''Performs full analysis: Transcription, Sentiment, Emotion, Script Adherence, Lead Scoring, and answers specific questions.'''
+    infoLogger = InfoLogger(__name__)
+    errorLogger = ErrorLogger("error")
+    client_ip = request.client.host if request.client else "unknown"
+    infoLogger.log(f"Received full audio analysis request from IP: {client_ip}")
+    try:
+        # Step 1: Transcribe the audio and get initial analysis
+        transcription_response = await audio_transcription(request, audio)
+        
+        if "error" in transcription_response.body.decode("utf-8"):
+            print("Transcription Error:", transcription_response.body.decode("utf-8"))
+            return transcription_response  # Return error if transcription failed
+        else:
+            transcription_data = json.loads(transcription_response.body.decode("utf-8"))
+            buffer = io.BytesIO(json.dumps(transcription_data).encode("utf-8"))
+            transcription_file = UploadFile(
+                filename=f"{Path(audio.filename).stem}_transcription.json",
+                file=buffer
+            )
+            final_analysis_response = await analyse_transcription(request, transcription_file)
+            return final_analysis_response
+    except Exception as e:
+        errorLogger.log(f"Error during full audio analysis: {e}")
+        raise HTTPException(status_code=500, detail=f"An error occurred during processing: {e}")
+    
+
+@app.get("/api/questionnaire") # <-- NEW ENDPOINT
+def get_questionnaire():
+    """Endpoint to read and return the current Questionnaire YAML file."""
+    try:
+        infoLogger = InfoLogger(__name__)
+        errorLogger = ErrorLogger("error")
+        QUESTIONNAIRE_PATH= config.get("FILE", "questionans_file")
+
+        with open(QUESTIONNAIRE_PATH, 'r') as f:
+            questionnaire_data = yaml.safe_load(f)
+        infoLogger.log("Questionnaire file read successfully.")
+        return questionnaire_data
+    except FileNotFoundError:
+        errorLogger.log("Questionnaire file not found.")
+        raise HTTPException(status_code=404, detail="Questionnaire file not found.")
+    except Exception as e:
+        errorLogger.log(f"Error reading questionnaire file: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/ask-question") # <-- NEW ENDPOINT
+async def ask_question(request: QuestionRequest):
+    """Endpoint to answer a specific question based on a transcript."""
+    infoLogger = InfoLogger(__name__)
+    errorLogger = ErrorLogger("error")
+    try:
+        anser_agent= AudioAgentController()
+        result = await anser_agent.agent_rag_question_answerer(request.transcript_text, request.question)
+        infoLogger.log("Question answered successfully.")
+        return result
+    except Exception as e:
+        errorLogger.log(f"Error answering question: {e}")
+        raise HTTPException(status_code=500, detail=f"Error answering question: {e}")
