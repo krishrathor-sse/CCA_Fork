@@ -76,17 +76,11 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
         os.makedirs(temp_chunk_file, exist_ok=True)
         temp_json_file = config.get("PATH", "temp_json_file")
         os.makedirs(temp_json_file, exist_ok=True)
+        prompt_file = config.get("FILE", "prompt_file")
+        with open(prompt_file, 'r') as f:
+            prompts = yaml.safe_load(f)
         prompt = (
-            "You are an expert audio analyst. Your task is to transcribe the following audio "
-            "and perform speaker diarization, sentiment analysis, and emotion analysis for each speaker's turn. "
-            "Return the result as a single JSON object with a list of entries, where each entry represents a speaker's turn. "
-            "Each JSON entry must have the following keys: "
-            "**Name Identification**: If a speaker states their name (e.g., 'My name is Priya'), replace their generic label (like 'Customer') with their actual name for all their subsequent dialogue segments."
-            "All conversation should be translated to English accurately and add them in transcript_english key. "
-            "Identify which speaker is the **Agent (company representative)** and which one is the **Customer**."
-            "'start_time', 'end_time', 'speaker', 'transcript', 'sentiment_label', 'sentiment_score', 'emotion_label', 'transcript_english'. "
-            "For sentiment, use labels: 'positive', 'negative', or 'neutral'. "
-            "For emotion, use labels: 'joy', 'anger', 'sadness', 'surprise', 'fear', 'neutral'."
+            prompts['transcript_prompt']
         )
 
         # Save uploaded file to a temporary location
@@ -191,8 +185,10 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         final_call_record={'transcription':transcript_data}
         for index, result in enumerate(enrichment_results):
             final_call_record.update(result)
-            with open(os.path.join(temp_json_file, (Path(transcription.filename).stem + f"_{enrichment_tasks_names[index]}.json")), 'w') as f:
-                json.dump(final_call_record, f)
+
+
+        with open(os.path.join(temp_json_file, (Path(transcription.filename).stem + f"_analysis.json")), 'w') as f:
+            json.dump(final_call_record, f)
 
         return final_call_record
 

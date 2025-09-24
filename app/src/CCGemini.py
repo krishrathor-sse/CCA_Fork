@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 import configparser
 from typing import List
 
+import yaml
+
 
 from .logger import ErrorLogger, InfoLogger
 from .Helper import Helper
@@ -106,35 +108,12 @@ class AudioAgentController:
         """
         print("🚀 Executing Agent 02a: Persona Analyzer...")
         model = genai.GenerativeModel(self.FLASH_MODEL)
+        prompt_file = self.config.get("FILE", "prompt_file")
+        with open(prompt_file, 'r') as f:
+            prompts = yaml.safe_load(f)
 
         prompt = f"""
-            You are an expert customer profiler and market researcher for a solar energy company.
-            Your task is to analyze the provided call transcript and generate a detailed customer persona based on the structured `persona_guidelines`.
-
-            INSTRUCTIONS:
-            1.  Carefully read the entire `call_transcript`.
-            2.  Iterate through each `category` and `point` in the `persona_guidelines`.
-            3.  For EACH point, you MUST find evidence in the transcript.
-            4.  Your final output must be a single JSON object with two top-level keys: "detailed_analysis" and "persona_summary".
-
-            The "detailed_analysis" key should contain a list of objects, one for each category in the guidelines. Each category object should have:
-            - "category": The name of the category (e.g., "Demographics & Customer Profile").
-            - "points": A list of analysis objects for each point within that category. Each analysis object must contain:
-                - "label": The human-readable label for the point (e.g., "Customer Type").
-                - "value": Your inferred value based on the transcript (e.g., "Residential"). If no information is found, this MUST be "Not Mentioned".
-                - "citation": The EXACT quote from the transcript that justifies your value. If no information, this should be null.
-                - "commentary": A brief, one-sentence AI justification for your inference. If no information, this should be null.
-
-            The "persona_summary" key should contain an object with:
-            - "persona_tagline": A concise, one-sentence summary of the customer (e.g., "Cost-conscious homeowner seeking quick ROI").
-            - "three_key_traits": A list of the three most important traits identified (e.g., ["Cost Savings", "High Urgency", "Price-Sensitive"]).
-            - "lead_potential_score": Your final assessment of the lead's potential ('High', 'Medium', or 'Low').
-
-            DATA:
-            {{
-                "persona_guidelines": {json.dumps(persona_guidelines, indent=2)},
-                "call_transcript": {json.dumps(transcript_data, indent=2)}
-            }}
+                    {prompts['persona_analyzer_prompt']}
             """
         try:
             response = await model.generate_content_async(prompt)
@@ -157,25 +136,12 @@ class AudioAgentController:
         """
         self.infoLogger.log("🚀 Executing Agent 02b: Script Adherence...")
         model = genai.GenerativeModel(self.FLASH_MODEL)
+        prompt_file = self.config.get("FILE", "prompt_file")
+        with open(prompt_file, 'r') as f:
+            prompts = yaml.safe_load(f)
 
         prompt = f"""
-        You are a strict but fair compliance officer. For each Script Point provided below, evaluate the agent's dialogue in the transcript.
-        Analyze the INTENT behind the script point, not just the literal words.
-
-        Your output must be a JSON object with a key "sop_adherence_report", which is a list of objects.
-        Each object must contain:
-        - "sop_point": The script point being checked.
-        - "compliance": A string value from one of three options: "Fully Covered", "Partially Covered", or "Not Covered".
-        - "evidence": The exact quote(s) from the agent's dialogue that apply. If not covered, this should be null.
-        - "commentary": A brief, one-sentence explanation for your rating. For "Partially Covered", explain what was missing. For "Not Covered", state that the topic was not discussed.
-
-        Example for a partial match: If the script says "Introduce yourself and the company" and the agent only says "My name is Alex", the compliance should be "Partially Covered" with commentary explaining the company name was omitted.
-
-        Script Checklist:
-        {json.dumps(sop_points)}
-
-        Call Transcript:
-        {json.dumps(transcript_data, indent=2)}
+        {prompts['sop_adherence_prompt']}
         """
         try:
             response = await model.generate_content_async(prompt)
@@ -199,30 +165,12 @@ class AudioAgentController:
         self.infoLogger.log("🚀 Executing Agent 02c: Lead Scoring & Quality...")
         model = genai.GenerativeModel(self.FLASH_MODEL)
 
+        prompt_file = self.config.get("FILE", "prompt_file")
+        with open(prompt_file, 'r') as f:
+            prompts = yaml.safe_load(f)
+
         prompt = f"""
-        You are a sales manager analyzing a sales call. Based on the transcript and the business questionnaire, generate a final analysis.
-        The output must be a single JSON object containing "lead_scoring_report" and "call_quality_summary".
-
-        1.  **lead_scoring_report**: A list of objects. For each question in the questionnaire, find the answer in the transcript. Each object must have:
-            - "question": The question from the questionnaire.
-            - "answered": A boolean (true if an answer was found, false otherwise).
-            - "citation": The exact quote from the customer that answers the question. Null if not answered.
-
-        2.  **call_quality_summary**: An object containing:
-            - "lead_hotness_score": A percentage from 0-100 on the likelihood to buy, with a "justification".
-            - "overall_call_quality": 'Excellent', 'Good', 'Average', or 'Poor'.
-            - "overall_lead_quality": 'Hot', 'Warm', or 'Cold'.
-            - "greetings_check": Bool (Done/Not-Done).
-            - "rapport_building_check":  Bool (Done/Not-Done).
-            - "needs_analysis_check":  Bool (Done/Not-Done).
-            - "product_recommendation_check":  Bool (Done/Not-Done).
-            - "required_follow_up": If the agent promised some information or follow-up.
-
-        Business Questionnaire:
-        {json.dumps(questionnaire, indent=2)}
-
-        Call Transcript:
-        {json.dumps(transcript_data, indent=2)}
+        {prompts['lead_scoring_prompt']}
         """
         try:
             response = await model.generate_content_async(prompt)
@@ -247,18 +195,12 @@ class AudioAgentController:
         self.infoLogger.log("🚀 Executing RAG Agent: Answering specific question...")
         model = genai.GenerativeModel(self.FLASH_MODEL)
 
+        prompt_file = self.config.get("FILE", "prompt_file")
+        with open(prompt_file, 'r') as f:
+            prompts = yaml.safe_load(f)
+
         prompt = f"""
-        You are an intelligent call analysis assistant. Your task is to answer a user's question based *only* on the provided call transcript.
-        Do not use any external knowledge. If the answer is not found in the transcript, state that clearly.
-        Provide a concise and direct answer.
-
-        --- TRANSCRIPT ---
-        {transcript_text}
-        --- END TRANSCRIPT ---
-
-        QUESTION: "{question}"
-
-        ANSWER:
+        {prompts['rag_qa_prompt']}
         """
         try:
             response = await model.generate_content_async(prompt)
