@@ -2,11 +2,11 @@ import multiprocessing
 import tempfile , time
 import os,shutil
 import json,yaml
+from bson import json_util
 import librosa
 import asyncio,io
 from fastapi import FastAPI, HTTPException, Request, File, UploadFile
 from fastapi.responses import JSONResponse
-from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from functools import partial
 from pathlib import Path
@@ -182,16 +182,17 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         transcript_data = json.loads(text)
         # Step 2: Run enrichment agents in parallel
         enrichment_tasks_names = ["Persona Analysis", "SOP Adherence", "Lead Scoring"]
+        transcript=Helper.transition_to_conversion(transcript_data['transcription'])
         start=time.time()
         enrichment_tasks = [
-            analyse.agent_02a_persona_analyzer(transcript_data['transcription'],persona_guidelines),
-            analyse.agent_02b_sop_adherence(transcript_data['transcription'], sop_points),
-            analyse.agent_02c_lead_scoring(transcript_data['transcription'], questionnaire)
+            analyse.agent_02a_persona_analyzer(transcript, persona_guidelines),
+            analyse.agent_02b_sop_adherence(transcript, sop_points),
+            analyse.agent_02c_lead_scoring(transcript, questionnaire)
         ]
         enrichment_results = await asyncio.gather(*enrichment_tasks)
         print("Time taken for enrichment tasks:", time.time()-start)
         # Step 3: Aggregate results
-        final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A')}
+        final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A'), "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at','N/A') }
         for index, result in enumerate(enrichment_results):
             final_call_record.update(result)
 
@@ -240,7 +241,8 @@ async def full_audio_analysis(request: Request, audio: UploadFile = File(...)):
             my_dict = json.loads(json_bytes)
             new_doc = [my_dict]
             db_util.insert_documents(new_doc)
-            return JSONResponse(content=my_dict)
+            return_json=json.loads(json_util.dumps(my_dict))
+            return JSONResponse(content=return_json)
     except Exception as e:
         errorLogger.log(f"Error during full audio analysis: {e}")
         raise HTTPException(status_code=500, detail=f"An error occurred during processing: {e}")

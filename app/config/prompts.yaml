@@ -9,11 +9,13 @@ transcript_prompt: |
   - Translate each turn to English (transcript_english)
   - Identify which speaker is the Agent (company representative) and which is the Customer
   - Name identification: if a speaker states their name (e.g., "My name is Priya"), use that name for all subsequent dialogue of that speaker
+  - If name detectected then mention name and in bracket give role (Customer if customer else agent) else give role directly
+  -Ensure output is proper json
 
   Return a single JSON array. Each item must include:
   - start_time: number (seconds)
   - end_time: number (seconds)
-  - speaker: string (e.g., "Agent", "Customer", or detected name)
+  - speaker: string (e.g., "Agent", "Customer", or detected name(Customer if customer else agent))
   - transcript: original-language text
   - transcript_english: English translation
   - sentiment_label: one of ['positive','negative','neutral']
@@ -29,6 +31,11 @@ persona_analyzer_prompt: |
   1) Read the entire call_transcript.
   2) For each category and point in persona_guidelines, infer a value with evidence.
   3) Output must be a single JSON object with "detailed_analysis" and "persona_summary".
+  4) If a point cannot be inferred, set its value to "Not Mentioned" and citation/commentary to null.
+  5) In transcript check if the name of the customer is mentioned. If yes, use that name in the persona_summary. If no name is mentioned, do not invent any name.
+  6) Do not give any random location, it is usually location of India.
+  7) Do not feed any random information only take information from the transcript.
+  8) Ensure the output is valid JSON.
 
   "detailed_analysis": list of category objects:
     - category: string

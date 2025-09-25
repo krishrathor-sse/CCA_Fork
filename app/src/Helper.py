@@ -287,6 +287,24 @@ class Helper:
             return text[start_bracket: end_bracket + 1]
 
         return None  # Return None if no valid block is found
+    
+    @staticmethod
+    def transition_to_conversion(all_results):
+
+        last_speaker=None
+        conversation=""
+        for seg in all_results:
+            # print(seg)
+            speaker = seg.get("speaker", "Unknown")
+            transcription = seg.get("transcript_english", "")
+            if speaker in ["Agent", "Customer"]:
+                if last_speaker != speaker:
+                    last_speaker = speaker
+                    conversation += f"\n{speaker}:\n"
+
+                conversation+=f"\t{transcription}:\n"
+
+        return conversation
 
 
 class FileParser:
