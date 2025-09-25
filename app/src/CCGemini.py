@@ -114,6 +114,9 @@ class AudioAgentController:
 
         prompt = f"""
                     {prompts['persona_analyzer_prompt']}
+                    Data:
+                        "persona_guidelines": {persona_guidelines},
+                        "call_transcript": {transcript_data}
             """
         try:
             response = await model.generate_content_async(prompt)
@@ -142,6 +145,12 @@ class AudioAgentController:
 
         prompt = f"""
         {prompts['sop_adherence_prompt']}
+        Script Checklist:
+        {json.dumps(sop_points)}
+
+        Call Transcript:
+        {json.dumps(transcript_data, indent=2)}
+        
         """
         try:
             response = await model.generate_content_async(prompt)
@@ -171,7 +180,12 @@ class AudioAgentController:
 
         prompt = f"""
         {prompts['lead_scoring_prompt']}
-        """
+         Business Questionnaire:
+            {json.dumps(questionnaire, indent=2)}
+
+            Call Transcript:
+            {json.dumps(transcript_data, indent=2)}
+                """
         try:
             response = await model.generate_content_async(prompt)
             raw_response_text = response.candidates[0].content.parts[0].text
@@ -201,6 +215,13 @@ class AudioAgentController:
 
         prompt = f"""
         {prompts['rag_qa_prompt']}
+        --- TRANSCRIPT ---
+        {transcript_text}
+        --- END TRANSCRIPT ---
+
+        QUESTION: "{question}"
+        
+        ANSWER:
         """
         try:
             response = await model.generate_content_async(prompt)

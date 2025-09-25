@@ -50,11 +50,7 @@ persona_analyzer_prompt: |
     - three_key_traits: list of 3 traits
     - lead_potential_score: 'High' | 'Medium' | 'Low'
 
-  Data:
-  {
-    "persona_guidelines": {persona_guidelines},
-    "call_transcript": {transcript_data}
-  }
+  
 
 # 3) Used by Agent 02b → AudioAgentController.agent_02b_sop_adherence
 sop_adherence_prompt: |
@@ -70,11 +66,7 @@ sop_adherence_prompt: |
 
         Example for a partial match: If the script says "Introduce yourself and the company" and the agent only says "My name is Alex", the compliance should be "Partially Covered" with commentary explaining the company name was omitted.
 
-        Script Checklist:
-        {json.dumps(sop_points)}
-
-        Call Transcript:
-        {json.dumps(transcript_data, indent=2)}
+        
 
 # 4) Used by Agent 02c → AudioAgentController.agent_02c_lead_scoring
 lead_scoring_prompt: |
@@ -96,22 +88,9 @@ lead_scoring_prompt: |
         - "product_recommendation_check":  Bool (Done/Not-Done).
         - "required_follow_up": If the agent promised some information or follow-up.
 
-    Business Questionnaire:
-    {json.dumps(questionnaire, indent=2)}
-
-    Call Transcript:
-    {json.dumps(transcript_data, indent=2)}
 
 # 5) Used by /api/ask-question → AudioAgentController.agent_rag_question_answerer
 rag_qa_prompt: |
   You are an intelligent call analysis assistant. Your task is to answer a user's question based *only* on the provided call transcript.
   Do not use any external knowledge. If the answer is not found in the transcript, state that clearly.
   Provide a concise and direct answer.
-
-  --- TRANSCRIPT ---
-  {transcript_text}
-  --- END TRANSCRIPT ---
-
-  QUESTION: "{question}"
-
-  ANSWER:
