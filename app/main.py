@@ -6,16 +6,20 @@ import librosa
 import asyncio,io
 from fastapi import FastAPI, HTTPException, Request, File, UploadFile
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from functools import partial
 from pathlib import Path
 from pydantic import BaseModel
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 
 # Custom Imports
 from .src.CCGemini import AudioAnalyticsController,configparser,AudioAgentController
 from .src.Helper import Helper
 from .src.logger import InfoLogger,ErrorLogger
+from .src.mongo_util import MongoUtil
 
 app = FastAPI(title="Audio Analysis")
 
@@ -32,6 +36,8 @@ app.add_middleware(
 
 config = configparser.ConfigParser()
 config.read("config.ini")
+
+
 
 # --- Pydantic Models for request bodies ---
 class QuestionRequest(BaseModel):
@@ -70,6 +76,7 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
     helper = Helper()
 
     try:
+        current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
         temp_chunk_file = config.get("PATH", "temp_chunk_file") 
@@ -121,11 +128,12 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                     all_results = pool.map(func, chunks_names)
                 # print(all_results)
                 all_results=helper.format_results(all_results)
+                all_results={"transcription": all_results}
                 print("Time taken for chunked processing:", time.time()-start)
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
+            all_results.update({ "audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time})
             helper.save_results(all_results, os.path.join(temp_json_file,f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json" ))
-
-
+            
     except Exception as e:
         errorLogger.log(f"Error processing uploaded audio: {e}")
         all_results={"error": str(e)}
@@ -149,6 +157,7 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
     helper = Helper()
 
     try:
+        current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
         temp_json_file = config.get("PATH", "temp_json_file")
@@ -175,14 +184,14 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         enrichment_tasks_names = ["Persona Analysis", "SOP Adherence", "Lead Scoring"]
         start=time.time()
         enrichment_tasks = [
-            analyse.agent_02a_persona_analyzer(transcript_data,persona_guidelines),
-            analyse.agent_02b_sop_adherence(transcript_data, sop_points),
-            analyse.agent_02c_lead_scoring(transcript_data, questionnaire)
+            analyse.agent_02a_persona_analyzer(transcript_data['transcription'],persona_guidelines),
+            analyse.agent_02b_sop_adherence(transcript_data['transcription'], sop_points),
+            analyse.agent_02c_lead_scoring(transcript_data['transcription'], questionnaire)
         ]
         enrichment_results = await asyncio.gather(*enrichment_tasks)
         print("Time taken for enrichment tasks:", time.time()-start)
         # Step 3: Aggregate results
-        final_call_record={'transcription':transcript_data}
+        final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A')}
         for index, result in enumerate(enrichment_results):
             final_call_record.update(result)
 
@@ -190,7 +199,7 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         with open(os.path.join(temp_json_file, (Path(transcription.filename).stem + f"_analysis.json")), 'w') as f:
             json.dump(final_call_record, f)
 
-        return final_call_record
+        return JSONResponse(content=final_call_record)
 
     except Exception as e:
         errorLogger.log(f"Error during transcription analysis: {e}")
@@ -205,10 +214,14 @@ async def full_audio_analysis(request: Request, audio: UploadFile = File(...)):
     infoLogger.log(f"Received full audio analysis request from IP: {client_ip}")
     try:
         # Step 1: Transcribe the audio and get initial analysis
-        transcription_response = await audio_transcription(request, audio)
-        
-        if "error" in transcription_response.body.decode("utf-8"):
+        current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
 
+        transcription_response = await audio_transcription(request, audio)
+        transcription_data = json.loads(transcription_response.body.decode("utf-8"))
+        if "error" in transcription_data:
+            print("Error in transcription:", transcription_data["error"])
+        # if "error" in transcription_response.body.decode("utf-8"):
+            
             return transcription_response  # Return error if transcription failed
         else:
             transcription_data = json.loads(transcription_response.body.decode("utf-8"))
@@ -218,7 +231,16 @@ async def full_audio_analysis(request: Request, audio: UploadFile = File(...)):
                 file=buffer
             )
             final_analysis_response = await analyse_transcription(request, transcription_file)
-            return final_analysis_response
+            infoLogger.log("Final analysis completed successfully.")
+            db_util = MongoUtil()
+            json_bytes = final_analysis_response.body.decode("utf-8")
+            # 3. Decode the bytes to a string
+            # json_string = json_bytes.decode('utf-8')
+            # # 4. Parse the JSON string back into a dictionary
+            my_dict = json.loads(json_bytes)
+            new_doc = [my_dict]
+            db_util.insert_documents(new_doc)
+            return JSONResponse(content=my_dict)
     except Exception as e:
         errorLogger.log(f"Error during full audio analysis: {e}")
         raise HTTPException(status_code=500, detail=f"An error occurred during processing: {e}")

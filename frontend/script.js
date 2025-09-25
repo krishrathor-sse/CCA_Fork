@@ -181,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
         nav.persona.classList.remove('disabled');
 
         renderLeadScore(data.call_quality_summary, data.lead_scoring_report);
-        renderPersonaSummary(data.customer_persona?.persona_summary);
+        renderPersonaSummary(data.customer_persona.persona_summary);
         renderDetailedPersona(data.customer_persona);
         renderCallQualityCallouts(data.call_quality_summary);
         renderSopAdherence(data.sop_adherence_report);
@@ -326,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
             container.innerHTML = `<div class="alert alert-warning">Please process a call on the Home page first to enable this feature.</div>`; return;
         }
         container.innerHTML = `<div id="chat-container"></div><form id="ask-question-form" class="mt-3"><div class="input-group"><input type="text" class="form-control" id="question-input" placeholder="Ask a question about the call..." required><button type="submit" class="btn btn-primary-gradient">Send</button></div></form><div class="accordion mt-4" id="transcriptAccordion"><div class="accordion-item"><h2 class="accordion-header" id="headingOne"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">View Full Call Transcripts</button></h2><div id="collapseOne" class="accordion-collapse collapse" aria-labelledby="headingOne" data-bs-parent="#transcriptAccordion"><div class="accordion-body"><div class="transcript-grid"><div class="transcript-column card shadow-sm"><div class="card-header bg-gradient-header">Original Language</div><div class="card-body transcript-box" id="transcript-original-col"></div></div><div class="transcript-column card shadow-sm"><div class="card-header bg-gradient-header">English Translation</div><div class="card-body transcript-box" id="transcript-english-col"></div></div></div></div></div></div></div>`;
-        renderDualTranscript(currentAnalysisResult.transcript);
+        renderDualTranscript(currentAnalysisResult.transcription);
         document.getElementById('ask-question-form').addEventListener('submit', handleQuestionSubmit);
     }
 
@@ -359,7 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
         chatContainer.appendChild(thinkingBubble);
         chatContainer.scrollTop = chatContainer.scrollHeight;
 
-        const englishTranscriptText = currentAnalysisResult.transcript.map(line => `${line.speaker}: ${line.transcript_english}`).join('\n');
+        const englishTranscriptText = currentAnalysisResult.transcription.map(line => `${line.speaker}: ${line.transcript_english}`).join('\n');
 
         try {
             const response = await fetch(`${API_BASE_URL}/api/ask-question`, {

@@ -8,6 +8,9 @@ import yaml
 from pypdf import PdfReader
 from typing import List, Dict, Union
 from pathlib import PosixPath, Path
+from bson import ObjectId
+from fastapi.encoders import jsonable_encoder
+
 from .logger import InfoLogger,ErrorLogger
 
 
@@ -31,7 +34,12 @@ class Helper:
         except Exception as e:
             self.errorLogger.log(f"Error loading YAML file {file_path}: {e}")
             return {'error': str(e)}
-        
+    
+    @staticmethod
+    def _encode_response(data):
+        """Safely encode responses, converting ObjectId -> str for JSON."""
+        return jsonable_encoder(data, custom_encoder={ObjectId: str})
+
     def parse_questionnaire_yaml(self,file_path: str) -> Dict:
         """
 
