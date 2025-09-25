@@ -77,6 +77,7 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
 
     try:
         current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
+        current_time2=datetime.now(ZoneInfo("UTC")).isoformat()
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
         temp_chunk_file = config.get("PATH", "temp_chunk_file") 
@@ -131,7 +132,7 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                 all_results={"transcription": all_results}
                 print("Time taken for chunked processing:", time.time()-start)
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
-            all_results.update({ "audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time})
+            all_results.update({ "audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time,"UTC_Timestamp": current_time2})
             helper.save_results(all_results, os.path.join(temp_json_file,f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json" ))
             
     except Exception as e:
@@ -192,7 +193,8 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         enrichment_results = await asyncio.gather(*enrichment_tasks)
         print("Time taken for enrichment tasks:", time.time()-start)
         # Step 3: Aggregate results
-        final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A'), "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at','N/A') }
+        final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A'), 
+                           "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at','N/A'), "UTC_Timestamp": transcript_data.get('UTC_Timestamp','N/A') }
         for index, result in enumerate(enrichment_results):
             final_call_record.update(result)
 
