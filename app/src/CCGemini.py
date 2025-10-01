@@ -9,7 +9,7 @@ import yaml
 
 
 from .logger import ErrorLogger, InfoLogger
-from .Helper import Helper
+from .Helper import Helper,FileParser
 
 # Agent - 01
 class AudioAnalyticsController:
@@ -115,7 +115,7 @@ class AudioAgentController:
         prompt = f"""
                     {prompts['persona_analyzer_prompt']}
                     Data:
-                        "persona_guidelines": {persona_guidelines},
+                    
                         "call_transcript": {transcript_data}
             """
         try:
@@ -208,8 +208,14 @@ class AudioAgentController:
         """
         self.infoLogger.log("🚀 Executing RAG Agent: Answering specific question...")
         model = genai.GenerativeModel(self.FLASH_MODEL)
+        helper = FileParser()
+        pdf_file= self.config.get("FILE", "sop_pdf_file")
 
         prompt_file = self.config.get("FILE", "prompt_file")
+        # sop_pdf = helper.parse_sop_pdf(pdf_file)
+        with open(pdf_file, 'r') as f:
+            sop_pdf = json.load(f)
+        print(sop_pdf)
         with open(prompt_file, 'r') as f:
             prompts = yaml.safe_load(f)
 
@@ -218,7 +224,9 @@ class AudioAgentController:
         --- TRANSCRIPT ---
         {transcript_text}
         --- END TRANSCRIPT ---
-
+        --- SOP REFERENCE ---
+        {sop_pdf}
+        --- END SOP REFERENCE ---
         QUESTION: "{question}"
         
         ANSWER:

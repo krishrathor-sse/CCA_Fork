@@ -79,12 +79,96 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // function renderSopTable(data) {
+    //     if (data.loading) { sopViewContainer.innerHTML = `<p class="text-muted">Loading...</p>`; return; }
+    //     if (data.error || !data.sop_checklist) { sopViewContainer.innerHTML = `<div class="alert alert-danger"><strong>Error:</strong> Could not load Script Adherence data.</div>`; return; }
+    //     let tableHtml = `<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0"><thead class="table-light-custom-header"><tr><th>Key</th><th>Compliance Point</th></tr></thead><tbody>${data.sop_checklist.map(item => `<tr><td><span class="badge bg-secondary">${item.key || 'N/A'}</span></td><td>${item.point || 'N/A'}</td></tr>`).join('')}</tbody></table></div></div>`;
+    //     sopViewContainer.innerHTML = tableHtml;
+    // }
+ 
+    // ...existing code...
     function renderSopTable(data) {
         if (data.loading) { sopViewContainer.innerHTML = `<p class="text-muted">Loading...</p>`; return; }
-        if (data.error || !data.sop_checklist) { sopViewContainer.innerHTML = `<div class="alert alert-danger"><strong>Error:</strong> Could not load Script Adherence data.</div>`; return; }
-        let tableHtml = `<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0"><thead class="table-light-custom-header"><tr><th>Key</th><th>Compliance Point</th></tr></thead><tbody>${data.sop_checklist.map(item => `<tr><td><span class="badge bg-secondary">${item.key || 'N/A'}</span></td><td>${item.point || 'N/A'}</td></tr>`).join('')}</tbody></table></div></div>`;
+        if (data.error || !data.sop_checklist) {
+            sopViewContainer.innerHTML = `<div class="alert alert-danger"><strong>Error:</strong> Could not load Script Adherence data.</div>`;
+            return;
+        }
+
+        const checklist = data.sop_checklist;
+        const isSectioned = checklist.some(item => item.checks && Array.isArray(item.checks));
+
+        if (!isSectioned) {
+            let tableHtml = `<div class="card shadow-sm">
+                <div class="table-responsive">
+                  <table class="table table-hover mb-0">
+                    <thead class="table-light-custom-header">
+                      <tr><th>Key</th><th>Compliance Point</th></tr>
+                    </thead>
+                    <tbody>
+                      ${checklist.map(item => `<tr>
+                          <td><span class="badge bg-secondary">${item.key || 'N/A'}</span></td>
+                          <td>${item.point || 'N/A'}</td>
+                      </tr>`).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>`;
+            sopViewContainer.innerHTML = tableHtml;
+            return;
+        }
+
+        const makeRequirementText = (check) => {
+            if (check.target_point) return check.target_point;
+            if (Array.isArray(check.target_phrase)) return check.target_phrase.join('<br>');
+            if (check.target_phrase) return check.target_phrase;
+            return '—';
+        };
+
+        let rowsHtml = '';
+        checklist.forEach(sectionObj => {
+            const { section, priority, checks } = sectionObj;
+            if (!checks || checks.length === 0) {
+                rowsHtml += `<tr>
+                    <td class="fw-semibold">${section || 'Untitled Section'}</td>
+                    <td><span class="badge bg-secondary">${priority || '—'}</span></td>
+                    <td colspan="3"><em class="text-muted">No checks defined</em></td>
+                </tr>`;
+                return;
+            }
+
+            checks.forEach((check, idx) => {
+                rowsHtml += `<tr>
+                    ${idx === 0 ? `<td class="fw-semibold align-middle" rowspan="${checks.length}">${section || 'Untitled Section'}</td>
+                                   <td class="align-middle" rowspan="${checks.length}">
+                                       <span class="badge ${priority === 'Critical' ? 'bg-danger' : 'bg-primary'}">${priority || '—'}</span>
+                                   </td>` : '' }
+                    <td><code class="small">${check.id || '—'}</code></td>
+                    <td>${check.type || '—'}</td>
+                    <td>${makeRequirementText(check)}</td>
+                </tr>`;
+            });
+        });
+
+        const tableHtml = `
+          <div class="card shadow-sm">
+            <div class="table-responsive">
+              <table class="table table-striped table-bordered align-middle mb-0">
+                <thead class="table-light-custom-header">
+                  <tr>
+                    <th style="min-width:180px;">Section</th>
+                    <th style="min-width:90px;">Priority</th>
+                    <th style="min-width:120px;">Check ID</th>
+                    <th style="min-width:140px;">Type</th>
+                    <th style="min-width:260px;">Requirement / Target</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>`;
         sopViewContainer.innerHTML = tableHtml;
     }
+// ...existing code...
 
     async function loadQuestionnaireData() {
         renderQuestionnaireTable({ loading: true });
@@ -193,11 +277,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderLeadScore(summary, report) {
         const container = document.getElementById('lead-score-card');
-        if (!summary || summary.lead_hotness_score === undefined) {
+        if (!summary || summary.lead_hotness_score.percentage === undefined) {
             container.innerHTML = `<p class="text-muted">No score available</p>`;
             return;
         }
-        const score = parseInt(summary.lead_hotness_score);
+        const score = parseInt(summary.lead_hotness_score.percentage);
         let colorClass = 'bg-lead-cold';
         if (score >= 75) colorClass = 'bg-lead-hot';
         else if (score >= 40) colorClass = 'bg-lead-warm';
@@ -230,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
         container.innerHTML = `
             <div class="lead-score-card-content">
                 <div class="lead-score-display ${colorClass}">${score}%</div>
-                <p class="mt-2 mb-0 text-muted-custom">Likelihood to Convert</p>
+                <p class="mt-2 mb-0 text-muted-custom">Lead Score</p>
                 ${justificationHtml}
                 ${overviewHtml}
             </div>
@@ -242,13 +326,28 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!summary) { container.innerHTML = `<p class="text-muted">No summary available</p>`; return; }
 
         const getTraitIcon = (trait) => {
-            const lowerTrait = trait.toLowerCase();
+            let lowerTrait;
+            if (typeof trait !== 'string'){
+                lowerTrait = trait.trait.toLowerCase();
+            }
+            else{
+                lowerTrait = trait.toLowerCase();
+            }
             if (lowerTrait.includes('cost') || lowerTrait.includes('price') || lowerTrait.includes('budget')) return '💰';
             if (lowerTrait.includes('quality') || lowerTrait.includes('reliable')) return '🛡️';
             if (lowerTrait.includes('urgency') || lowerTrait.includes('immediate')) return '⏰';
             if (lowerTrait.includes('sustainability') || lowerTrait.includes('green')) return '🌱';
             if (lowerTrait.includes('concern') || lowerTrait.includes('barrier')) return '❓';
             return '🔹';
+        };
+
+        const getTraitText = (trait) => {
+            if (typeof trait !== 'string'){
+                return trait.trait ;
+            }
+            else{
+                return trait ;
+            }
         };
 
         const getPotentialStyling = (score) => {
@@ -268,7 +367,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${(summary.three_key_traits || []).map(trait => `
                     <div class="persona-trait-card">
                         <span class="trait-icon">${getTraitIcon(trait)}</span>
-                        <span class="trait-text">${trait}</span>
+
+                        <span class="trait-text">${getTraitText(trait)}</span>
                     </div>`).join('')}
             </div>
             <div class="potential-bar-container">

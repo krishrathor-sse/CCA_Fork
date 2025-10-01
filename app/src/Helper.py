@@ -24,12 +24,23 @@ class Helper:
         self.temp_json_file = config.get("PATH", "temp_json_file")
         self.metadata_file = None
 
-    def load_sop_yaml(self, file_path):
+    def load_sop_scheduling_yaml(self, file_path):
         '''Loads a YAML file and returns the content as a dictionary.'''
         try:
             with open(file_path, 'r') as stream:
                 data = yaml.safe_load(stream)
                 points=[item['point'] for item in data.get('sop_checklist', [])]
+            return {'points': points}
+        except Exception as e:
+            self.errorLogger.log(f"Error loading YAML file {file_path}: {e}")
+            return {'error': str(e)}
+        
+    def load_sop_yaml(self, file_path):
+        '''Loads a YAML file and returns the content as a dictionary.'''
+        try:
+            with open(file_path, 'r') as stream:
+                data = yaml.safe_load(stream)
+                points=[item for item in data.get('sop_checklist', [])]
             return {'points': points}
         except Exception as e:
             self.errorLogger.log(f"Error loading YAML file {file_path}: {e}")
@@ -224,8 +235,8 @@ class Helper:
                     seg_end = Helper.time_to_seconds(seg.get("end_time", 0))
                     # If times are already large (absolute), skip
                     # if seg_end <= (end_ms - start_ms) / 1000.0 + 1:
-                    seg["start_time"] = round((start_ms + seg_start * 1000) / 1000, 3)
-                    seg["end_time"] = round((start_ms + seg_end * 1000) / 1000, 3)
+                    seg["start_time"] = round((start_ms + seg_start), 3)
+                    seg["end_time"] = round((start_ms + seg_end ), 3)
                 all_result.append(seg)
         elif isinstance(result, dict):
             seg = result
@@ -233,8 +244,8 @@ class Helper:
                 seg_start = Helper.time_to_seconds(seg.get("start_time", 0))
                 seg_end = Helper.time_to_seconds(seg.get("end_time", 0))
                 # if seg_end <= (end_ms - start_ms) / 1000.0 + 1:
-                seg["start_time"] = round((start_ms + seg_start * 1000) / 1000, 3)
-                seg["end_time"] = round((start_ms + seg_end * 1000) / 1000, 3)
+                seg["start_time"] = round((start_ms + seg_start), 3)
+                seg["end_time"] = round((start_ms + seg_end), 3)
             all_result.append(seg)
 
 
@@ -245,13 +256,16 @@ class Helper:
         '''Formats the results from the current chunks.'''
 
         # Map chunk start/end times to their respective segments
-        all_result = []
+        temp_chunk = {}
         for r in result:
-            for chunk, res in r.items():
-                if "error" in res:
-                    self.errorLogger.log(f"Error in chunk {chunk}: {res['error']}")
-                    continue
-                self.merge_results(res, all_result, chunk)
+            temp_chunk.update(r)
+        all_result = []
+        for chunk, res in temp_chunk.items():
+            # print(chunk)
+            if "error" in res:
+                self.errorLogger.log(f"Error in chunk {chunk}: {res['error']}")
+                continue
+            all_result = self.merge_results(res, all_result, chunk)
         return all_result
     
     # --- HELPER FUNCTION FOR ROBUST JSON PARSING ---

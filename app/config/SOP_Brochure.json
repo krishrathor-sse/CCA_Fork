@@ -1,0 +1,105 @@
+{
+  "company_overview": {
+    "name": "SolarSquare",
+     "tagline": "Built for families. Built for generations. [cite: 3]",
+    "contact": {
+       "phone": "98-3000-3000 [cite: 8]",
+       "website": "solarsquare.in [cite: 7]"
+    },
+    "reputation": {
+       "families_trusted": "30,000+ Families [cite: 4]",
+       "ranking": "#1 solar company on National Solar Portal [cite: 4]",
+       "google_rating": "4.8 [cite: 5]",
+       "cities": "20+ Cities [cite: 4]"
+    },
+    "recognition": {
+      "awards": [
+         "CII Performance Excellence Award 2024 under the Rooftop Solar Category [cite: 373]",
+         "Awarded for top-notch quality and best safety practices in place under the 'National-level' category by Confederation of Indian Industry (CII) [cite: 382]"
+      ],
+      "certifications": [
+         "UL (Underwriter Laboratories) Certified for the entire turnkey EPC project as per IEC 62446-1 (testing standard) [cite: 375, 376]",
+         "TÜV SÜD (Technischer Überwachungsverein) Certified for quality & best safety practices [cite: 377, 379]"
+      ],
+      "featured_in": [
+         "TIME - WORLD'S TOP GREEN TECH COMPANIES [cite: 386, 387]",
+         "WORLD ECONOMIC FORUM - List Of Top 100 Technology Pioneers Of 2025 [cite: 390, 391]"
+      ]
+    }
+  },
+  "product_details": {
+    "panels": {
+       "model": "SS-540+series [cite: 81]",
+       "type": "India's only solar panel designed for home [cite: 82]",
+       "technology": "Mono PERC Half Cut BIFACIAL module [cite: 83]",
+      "specifications": {
+         "efficiency": "greater than 21% [cite: 94]",
+         "power_tolerance": "up to 4.99W [cite: 95]"
+      },
+      "quality_checks": [
+         "100+ points quality checklist [cite: 85]",
+         "Mechanical load test [cite: 86]",
+         "X-ray (EL Image) test of each solar panel [cite: 88]"
+      ]
+    },
+    "structure": {
+       "name": "Intelligent WindPro Mount™ 2.0 [cite: 109]",
+       "safety_claims": "Cyclone-Proof Solar Solution [cite: 108]",
+       "wind_resistance": "Withstand cyclonic winds of up to 170 kmph [cite: 110]",
+       "material": "Virgin steel (JSW, ESSAR, TATA STEEL) [cite: 115]",
+       "coating": "HDGI 80-micron, rust-free coating [cite: 113]",
+       "installation": "Japanese Poka-Yoke fault free installation [cite: 112]"
+    },
+    "warranties": {
+       "performance": "27 years performance warranty [cite: 92]",
+       "product": "12 years product warranty [cite: 93]",
+       "water_leakage_guarantee": "12 months Water leakage guarantee [cite: 132]"
+    }
+  },
+  "financial_options": {
+    "emi_options": {
+       "availability": "On-The-Spot, Flexible EMI Options [cite: 23]",
+       "tenures": "6, 36 and 60 month loan tenures [cite: 30]",
+       "approval_time": "10-min on-the-spot EMI approval during your solar consultation [cite: 31]"
+    },
+    "cost_comparison_bestseller": {
+       "model": "Our Bestseller GoodZeroM SS Blue [cite: 409]",
+       "price_range_percent": "-5% [cite: 409]",
+       "payback_period": "4.5 years [cite: 409]",
+       "repairs_cost": "₹0 [cite: 409]"
+    }
+  },
+  "goodzero_guarantee": {
+     "plan_name": "GoodZero™ Savings Guarantee Solar With Money-Back Promise [cite: 192]",
+     "duration": "5 year guaranteed savings [cite: 181]",
+    "core_promise": "Zero Savings Loss. Zero Risk.  Zero Stress. [cite: 179]",
+     "compensation": "In the unlikely event that your GoodZero™ system under performs, we will compensate for the lost generation[cite: 193].",
+     "compensation_example": "₹8 per unit for lost generation (e.g., ₹6,800 for 850 units lost in years 2-5 for a 5kW system) [cite: 194, 195]",
+    "exclusions_from_savings": [
+       "Generation loss from grid outages [cite: 214]",
+       "Shadow losses due to new physical changes at the site [cite: 215]"
+    ],
+     "repair_guarantee": "Zero repair cost[cite: 207].  Covered for any repairs, replacements or spares needed over the next 5 years at no extra cost[cite: 208].",
+     "repair_exclusions": "Any external damage due to human intervention or natural calamities[cite: 218]."
+  },
+  "maintenance_service": {
+     "name": "360° PowerBoost Maintenance Service [cite: 153, 154]",
+     "duration": "5 years professional maintenance [cite: 156]",
+    "features": [
+       "24x7 remote monitoring* for guaranteed power generation[cite: 171].  (*Requires internet connectivity at inverter location [cite: 174])",
+       "Includes electrical, structural & mechanical inspection [cite: 170]",
+       "Includes deep cleaning with specialised equipment [cite: 172]",
+       "Ensures 20% higher generation (compared to poorly maintained solar plants) [cite: 173, 186]"
+    ]
+  },
+  "customer_app": {
+     "name": "SolarSquare App! [cite: 231]",
+    "functionality": [
+       "Track your solar performance real-time [cite: 232]",
+       "View daily, weekly, monthly and yearly power generation [cite: 265]",
+       "Compare generation with GoodZero™ commitment [cite: 283]",
+       "Refer a friend and track referral rewards [cite: 305, 306]"
+    ],
+     "referral_reward": "You get Rs 5000 for each installed rooftop solar [cite: 314]"
+  }
+}

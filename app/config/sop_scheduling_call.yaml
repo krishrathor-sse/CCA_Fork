@@ -18,3 +18,6 @@ sop_checklist:
     point: "Agent must confirm the customer's address or landmark."
   - key: "EXPLAIN_NEXT_STEPS"
     point: "Agent must clearly explain the immediate next steps (e.g., creating a WhatsApp group)."
+
+
+    

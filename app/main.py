@@ -111,6 +111,7 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                 try: 
                     audio_data = detect.read_audio(tmp_path)
                     all_results = detect.analyze_audio(audio_data, prompt)
+                    all_results={"transcription": all_results}
                     infoLogger.log(f"Audio analysis successful")
                 except Exception as e:
                     errorLogger.log(f"Error during audio analysis: {e}")
@@ -128,6 +129,8 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                     func = partial(detect.multiple_process_analyse_audio, prompt=prompt)
                     all_results = pool.map(func, chunks_names)
                 # print(all_results)
+                # with open(f"temp/{os.path.splitext(os.path.basename(original_name))[0]}_debug.json", "w", encoding="utf-8") as f:
+                #     json.dump(all_results, f, ensure_ascii=False, indent=2)
                 all_results=helper.format_results(all_results)
                 all_results={"transcription": all_results}
                 print("Time taken for chunked processing:", time.time()-start)
@@ -159,6 +162,7 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
 
     try:
         current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
+        current_time_UTC=datetime.now(ZoneInfo("UTC")).isoformat()
         temp_dir = config.get("PATH", "temp_dir")
         os.makedirs(temp_dir, exist_ok=True)
         temp_json_file = config.get("PATH", "temp_json_file")
@@ -166,12 +170,15 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         questionnaire_file = config.get("FILE", "questionans_file")
         persona_questionnaire_file = config.get("FILE", "persona_questionnaire_file")
         sop_scheduling_file = config.get("FILE", "sop_scheduling_file")
+        sop_file=config.get("FILE", "sop_file")
 
         try:
             # print(os.getcwd(),sop_scheduling_file,questionnaire_file)
-            sop_points=helper.load_sop_yaml(sop_scheduling_file)
+            sop_points=helper.load_sop_scheduling_yaml(sop_scheduling_file)
             questionnaire=helper.parse_questionnaire_yaml(questionnaire_file)
             persona_guidelines = helper.parse_questionnaire_yaml(persona_questionnaire_file)
+            sop_points_2=helper.load_sop_yaml(sop_file)
+
 
             
         except Exception as e:
@@ -187,14 +194,14 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         start=time.time()
         enrichment_tasks = [
             analyse.agent_02a_persona_analyzer(transcript, persona_guidelines),
-            analyse.agent_02b_sop_adherence(transcript, sop_points),
+            analyse.agent_02b_sop_adherence(transcript, sop_points_2),
             analyse.agent_02c_lead_scoring(transcript, questionnaire)
         ]
         enrichment_results = await asyncio.gather(*enrichment_tasks)
         print("Time taken for enrichment tasks:", time.time()-start)
         # Step 3: Aggregate results
         final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A'), 
-                           "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at','N/A'), "UTC_Timestamp": transcript_data.get('UTC_Timestamp','N/A') }
+                           "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at',current_time), "UTC_Timestamp": transcript_data.get('UTC_Timestamp',current_time_UTC) }
         for index, result in enumerate(enrichment_results):
             final_call_record.update(result)
 
