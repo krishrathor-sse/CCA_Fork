@@ -194,7 +194,7 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         start=time.time()
         enrichment_tasks = [
             analyse.agent_02a_persona_analyzer(transcript, persona_guidelines),
-            analyse.agent_02b_sop_adherence(transcript, sop_points_2),
+            analyse.agent_02b_sop_adherence(transcript, sop_points),
             analyse.agent_02c_lead_scoring(transcript, questionnaire)
         ]
         enrichment_results = await asyncio.gather(*enrichment_tasks)
