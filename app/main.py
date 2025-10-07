@@ -129,8 +129,8 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                     func = partial(detect.multiple_process_analyse_audio, prompt=prompt)
                     all_results = pool.map(func, chunks_names)
                 # print(all_results)
-                with open(f"temp/{os.path.splitext(os.path.basename(original_name))[0]}_debug.json", "w", encoding="utf-8") as f:
-                    json.dump(all_results, f, ensure_ascii=False, indent=2)
+                # with open(f"temp/{os.path.splitext(os.path.basename(original_name))[0]}_debug.json", "w", encoding="utf-8") as f:
+                #     json.dump(all_results, f, ensure_ascii=False, indent=2)
                 all_results=helper.format_results(all_results)
                 all_results={"transcription": all_results}
                 print("Time taken for chunked processing:", time.time()-start)
