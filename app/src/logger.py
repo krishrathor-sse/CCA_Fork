@@ -23,9 +23,9 @@ class InfoLogger:
             log_file = os.path.join(LOGS_DIR, "app.log")
             file_handler = TimedRotatingFileHandler(
                 log_file,
-                when="midnight",
-                interval=1,
-                backupCount=7
+                when="D",
+                interval=30,
+                backupCount=12
             )
             file_handler.setFormatter(formatter)
             self.logger.addHandler(file_handler)

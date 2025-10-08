@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from .src.CCGemini import AudioAnalyticsController,configparser,AudioAgentController
 from .src.Helper import Helper
 from .src.logger import InfoLogger,ErrorLogger
-from .src.mongo_util import MongoUtil
+from .src.mongoUtil import MongoUtil
 
 app = FastAPI(title="Audio Analysis")
 
