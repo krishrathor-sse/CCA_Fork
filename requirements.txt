@@ -188,3 +188,4 @@ xxhash==3.5.0
 yarl==1.20.1
 zstandard==0.24.0
 concurrent-log-handler
+json_repair==0.52.0
