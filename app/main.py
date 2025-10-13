@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from dotenv import load_dotenv
 
 
 # Custom Imports
@@ -36,7 +37,7 @@ app.add_middleware(
 
 config = configparser.ConfigParser()
 config.read("config.ini")
-
+load_dotenv()
 
 
 # --- Pydantic Models for request bodies ---
@@ -66,14 +67,16 @@ def get_sop():
 
 @app.post("/api/transcribe", tags=["Transcription Generation"])
 async def audio_transcription(request: Request, audio: UploadFile = File(...)):
-    '''Checks the uploaded audio for Sentiment and Emotion.'''
+    '''Transcribes the audio file and returns the transcription along with metadata.'''
     infoLogger = InfoLogger(__name__)
     errorLogger = ErrorLogger("error")
     client_ip = request.client.host if request.client else "unknown"
     infoLogger.log(f"Received audio upload from IP: {client_ip}")
+    collection_name = os.getenv("MONGO_METADATA_COLLECTION")
 
     detect = AudioAnalyticsController()
     helper = Helper()
+    db_util = MongoUtil()
 
     try:
         current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
@@ -110,7 +113,7 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
             if audio_duration_in_sec < 15 * 60:
                 try: 
                     audio_data = detect.read_audio(tmp_path)
-                    all_results = detect.analyze_audio(audio_data, prompt)
+                    all_results,meta_data = detect.analyze_audio(audio_data, prompt)
                     all_results={"transcription": all_results}
                     infoLogger.log(f"Audio analysis successful")
                 except Exception as e:
@@ -121,23 +124,58 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
                 num_procs = multiprocessing.cpu_count()-2
                 start=time.time()
                 # chunks_names = helper.slice_and_save_audio_at_least_min_length(audio_info)
-                chunks_names=helper.slice_and_save_audio_librosa(audio_info,)
+                chunks_list=helper.slice_and_save_audio_librosa(audio_info)
                 print(time.time()-start,"seconds to split audio")
+                chunks_names=[chunk[0] for chunk in chunks_list]
                 all_results = []
                 start=time.time()
                 with multiprocessing.Pool(processes=num_procs) as pool:
                     func = partial(detect.multiple_process_analyse_audio, prompt=prompt)
-                    all_results = pool.map(func, chunks_names)
+                    results = pool.map(func, chunks_names)
+                all_results,meta_data=zip(*results)
                 # print(all_results)
                 # with open(f"temp/{os.path.splitext(os.path.basename(original_name))[0]}_debug.json", "w", encoding="utf-8") as f:
                 #     json.dump(all_results, f, ensure_ascii=False, indent=2)
+                # print(meta_data)
+                meta_data=list(meta_data)
+                all_results=list(all_results)
                 all_results=helper.format_results(all_results)
                 all_results={"transcription": all_results}
                 print("Time taken for chunked processing:", time.time()-start)
                 infoLogger.log(f"Chunked audio analysis successful, total segments: {len(all_results)}")
-            all_results.update({ "audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time,"UTC_Timestamp": current_time2})
-            helper.save_results(all_results, os.path.join(temp_json_file,f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json" ))
-            
+            if isinstance(meta_data, dict):
+                #Insert to mongo
+                meta_data.update({"audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time,
+                                  "UTC_Timestamp": current_time2,
+                                  "num_chunks": len(chunks_names) if audio_duration_in_sec >= 15 * 60 else 1
+
+                                  })
+                final_meta_data=meta_data
+            elif isinstance(meta_data, list):
+                temp_meta={}
+                for meta in meta_data:
+                    temp_meta.update(meta)
+                meta_data=temp_meta
+                for item in chunks_list:
+                    if item[0] in list(meta.keys()):
+                        meta[item[0]]["chunk_duration"] = item[1]
+
+                final_meta_data = {
+                    "audio_duration": audio_duration_in_sec,
+                    "audio_filename": original_name,
+                    "processed_at": current_time,
+                    "UTC_Timestamp": current_time2,
+                    "num_chunks": len(chunks_names) if audio_duration_in_sec >= 15 * 60 else 1,
+                    "chunks_metadata": meta_data
+                }
+                final_meta_data=helper.calculate_and_update_tokens(final_meta_data)
+                # with open(os.path.join(temp_json_file, "full_metadata.json"), 'w') as f:
+                #     json.dump(final_meta_data, f)
+            new_doc = [dict(final_meta_data)]
+            db_util.insert_documents(new_doc, collection_name)
+            all_results.update({"audio_duration": audio_duration_in_sec, "audio_filename": original_name, "processed_at": current_time, "UTC_Timestamp": current_time2})
+            helper.save_results(all_results, os.path.join(temp_json_file, f"{os.path.splitext(os.path.basename(original_name))[0]}_final.json"))
+
     except Exception as e:
         errorLogger.log(f"Error processing uploaded audio: {e}")
         all_results={"error": str(e)}
@@ -156,9 +194,10 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
     errorLogger = ErrorLogger("error")
     client_ip = request.client.host if request.client else "unknown"
     infoLogger.log(f"Received transcription analysis request from IP: {client_ip}")
-
+    collection_name = os.getenv("MONGO_METADATA_COLLECTION")
     analyse = AudioAgentController()
     helper = Helper()
+    db_util = MongoUtil()
 
     try:
         current_time=datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
@@ -179,8 +218,6 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
             persona_guidelines = helper.parse_questionnaire_yaml(persona_questionnaire_file)
             sop_points_2=helper.load_sop_yaml(sop_file)
 
-
-            
         except Exception as e:
             errorLogger.log(f"Error loading SOP or questionnaire files: {e}")
             return JSONResponse(content={"error": "Failed to load SOP or questionnaire files."}, status_code=500)
@@ -199,13 +236,23 @@ async def analyse_transcription(request: Request, transcription: UploadFile = Fi
         ]
         enrichment_results = await asyncio.gather(*enrichment_tasks)
         print("Time taken for enrichment tasks:", time.time()-start)
+        meta_data={}
         # Step 3: Aggregate results
         final_call_record={'transcription':transcript_data['transcription'],'audio_duration':transcript_data.get('audio_duration','N/A'), 
                            "audio_filename": transcript_data.get('audio_filename','N/A'), "processed_at": transcript_data.get('processed_at',current_time), "UTC_Timestamp": transcript_data.get('UTC_Timestamp',current_time_UTC) }
-        for index, result in enumerate(enrichment_results):
+        for index, result_tuple in enumerate(enrichment_results):
+            result, meta_data1 = result_tuple
+            meta_data.update(meta_data1)
             final_call_record.update(result)
 
+        #Update mongo document based on audio filename
+        if "audio_filename" in final_call_record and final_call_record["audio_filename"]!="N/A":
+            query = {"audio_filename": final_call_record["audio_filename"]}
+            update = {"$set": meta_data}
+            update_operation = [{"filter": query, "update": update}]
 
+            # Correctly call the method with the list of operations
+            db_util.update_documents(updates=update_operation, collection_name=collection_name)
         with open(os.path.join(temp_json_file, (Path(transcription.filename).stem + f"_analysis.json")), 'w') as f:
             json.dump(final_call_record, f)
 

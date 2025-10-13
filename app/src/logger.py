@@ -4,7 +4,9 @@
 # my_loggers.py
 import logging
 import os
-from logging.handlers import TimedRotatingFileHandler
+# from logging.handlers import TimedRotatingFileHandler
+from concurrent_log_handler import ConcurrentRotatingFileHandler as TimedRotatingFileHandler
+
 
 # Define a single root directory for all logs
 LOGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..","logs"))
@@ -23,9 +25,9 @@ class InfoLogger:
             log_file = os.path.join(LOGS_DIR, "app.log")
             file_handler = TimedRotatingFileHandler(
                 log_file,
-                when="D",
-                interval=30,
-                backupCount=12
+                mode="a",
+                maxBytes=10 * 1024 * 1024,  # 10 MB
+                backupCount=10
             )
             file_handler.setFormatter(formatter)
             self.logger.addHandler(file_handler)
@@ -54,9 +56,9 @@ class ErrorLogger:
             log_file = os.path.join(LOGS_DIR, "errors.log")
             file_handler = TimedRotatingFileHandler(
                 log_file,
-                when="midnight",
-                interval=1,
-                backupCount=7
+                mode="a",
+                maxBytes=10 * 1024 * 1024,  # 10 MB
+                backupCount=5
             )
             file_handler.setFormatter(error_formatter)
             self.logger.addHandler(file_handler)

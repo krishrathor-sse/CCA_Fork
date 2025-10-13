@@ -10,6 +10,7 @@ from typing import List, Dict, Union
 from pathlib import PosixPath, Path
 from bson import ObjectId
 from fastapi.encoders import jsonable_encoder
+from json_repair import repair_json
 
 from .logger import InfoLogger,ErrorLogger
 
@@ -191,7 +192,8 @@ class Helper:
             chunk = y[start:end]
             chunk_name=f"chunk_{int(round(start/sr,2) *100)}_{int(round(end/sr,2) *100)}.wav"
             chunk_path = os.path.join(self.temp_chunk_file, chunk_name)
-            chunks_names_list.append(chunk_name)
+            chunk_duration= (end - start) / sr
+            chunks_names_list.append([chunk_name,chunk_duration])
             chunks_metadata.append({
                 "chunk_name": chunk_name,
                 "start_time_s": start/sr,
@@ -249,8 +251,8 @@ class Helper:
             all_result.append(seg)
 
 
-        all_segments = sorted(all_result, key=lambda x: x["start_time"])
-        return all_segments
+        # all_segments = sorted(all_result, key=lambda x: x["start_time"])
+        return all_result
 
     def format_results(self,result):
         '''Formats the results from the current chunks.'''
@@ -269,38 +271,81 @@ class Helper:
         return all_result
     
     # --- HELPER FUNCTION FOR ROBUST JSON PARSING ---
+    # @staticmethod
+    # def extract_json_from_text(text: str) -> str:
+    #     """
+    #     Finds and extracts the first valid JSON block (dict or list) from a string.
+    #     Handles markdown code fences (```json ... ```) as well.
+    #     """
+    #     # First, try to find a JSON block within markdown fences
+    #     match = re.search(r"```json\s*([\s\S]*?)\s*```", text)
+    #     if match:
+    #         return match.group(1)
+
+    #     # If no markdown fence, find the first '{' or '[' and the last '}' or ']'
+    #     start_bracket = -1
+    #     end_bracket = -1
+
+    #     first_curly = text.find('{')
+    #     first_square = text.find('[')
+
+    #     if first_curly == -1 and first_square == -1:
+    #         return None  # No JSON object or array found
+
+    #     if first_curly != -1 and (first_square == -1 or first_curly < first_square):
+    #         start_bracket = first_curly
+    #         end_bracket = text.rfind('}')
+    #     else:
+    #         start_bracket = first_square
+    #         end_bracket = text.rfind(']')
+
+    #     if start_bracket != -1 and end_bracket != -1 and end_bracket > start_bracket:
+    #         return text[start_bracket: end_bracket + 1]
+
+    #     return None  # Return None if no valid block is found
     @staticmethod
-    def extract_json_from_text(text: str) -> str:
+    def extract_json_from_text(text: str):
         """
-        Finds and extracts the first valid JSON block (dict or list) from a string.
-        Handles markdown code fences (```json ... ```) as well.
+        Extracts and repairs the first JSON block (dict or list) from any text.
+        Handles markdown fences, malformed JSON, and typical LLM artifacts.
+        Returns a Python object if valid, else None.
         """
-        # First, try to find a JSON block within markdown fences
+
+        # 1️⃣ Look for fenced JSON blocks (```json ... ```)
         match = re.search(r"```json\s*([\s\S]*?)\s*```", text)
         if match:
-            return match.group(1)
-
-        # If no markdown fence, find the first '{' or '[' and the last '}' or ']'
-        start_bracket = -1
-        end_bracket = -1
-
-        first_curly = text.find('{')
-        first_square = text.find('[')
-
-        if first_curly == -1 and first_square == -1:
-            return None  # No JSON object or array found
-
-        if first_curly != -1 and (first_square == -1 or first_curly < first_square):
-            start_bracket = first_curly
-            end_bracket = text.rfind('}')
+            json_candidate = match.group(1).strip()
         else:
-            start_bracket = first_square
-            end_bracket = text.rfind(']')
+            # 2️⃣ Otherwise, locate the first {...} or [...]
+            first_curly = text.find('{')
+            first_square = text.find('[')
+            if first_curly == -1 and first_square == -1:
+                return None
 
-        if start_bracket != -1 and end_bracket != -1 and end_bracket > start_bracket:
-            return text[start_bracket: end_bracket + 1]
+            if first_curly != -1 and (first_square == -1 or first_curly < first_square):
+                start, end = first_curly, text.rfind('}')
+            else:
+                start, end = first_square, text.rfind(']')
 
-        return None  # Return None if no valid block is found
+            json_candidate = text[start:end + 1].strip() if start != -1 and end != -1 else None
+
+        if not json_candidate:
+            return None
+
+        # 3️⃣ Attempt to repair malformed JSON
+        try:
+            repaired = repair_json(json_candidate)
+        except Exception as e:
+            self.errorLogger.log(f"[extract_json_from_text] Repair failed: {e}")
+            return None
+
+        # 4️⃣ Validate by parsing
+        try:
+            return json.loads(repaired)
+        except json.JSONDecodeError as e:
+            self.errorLogger.log(f"[extract_json_from_text] Still invalid after repair: {e}")
+            self.errorLogger.log(f"Snippet: {repaired[:200]}...")
+            return None
     
     @staticmethod
     def transition_to_conversion(all_results):
@@ -320,6 +365,38 @@ class Helper:
 
         return conversation
 
+    def calculate_and_update_tokens(self,final_meta_data: Dict) -> Dict:
+        """
+        Calculates total input, output, and overall tokens from chunks_metadata,
+        updates the final_meta_data dictionary with these totals, and returns it.
+
+        Args:
+            final_meta_data (Dict): The metadata dictionary containing chunks_metadata.
+
+        Returns:
+            Dict: Updated metadata dictionary with total token counts.
+        """
+        try:
+            total_input_tokens = 0
+            total_output_tokens = 0
+            total_tokens = 0
+
+            chunks_metadata = final_meta_data.get("chunks_metadata", [])
+            for chunk_key, chunk_data in chunks_metadata.items():
+                total_input_tokens += chunk_data.get("input_tokens", 0)
+                total_output_tokens += chunk_data.get("output_tokens", 0)
+                total_tokens += chunk_data.get("total_tokens", 0)
+
+            final_meta_data["total_input_token"] = total_input_tokens
+            final_meta_data["total_output_token"] = total_output_tokens
+            final_meta_data["total_token"] = total_tokens
+
+            self.infoLogger.log(f"Updated metadata with total tokens: Input={total_input_tokens}, Output={total_output_tokens}, Total={total_tokens}")
+            return final_meta_data
+
+        except Exception as e:
+            self.errorLogger.log(f"Error calculating tokens: {e}")
+            return final_meta_data
 
 class FileParser:
     def __init__(self):

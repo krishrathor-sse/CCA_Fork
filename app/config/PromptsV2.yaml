@@ -18,7 +18,12 @@ transcript_prompt: |
   - speaker: string (e.g., "Agent", "Customer", or detected name(Customer if customer else agent))
   - transcript: original-language text
   - transcript_english: English translation
+  *JSON SYNTAX AND ESCAPING RULES (ABSOLUTE):**
 
+  * **ALL KEYS MUST BE DOUBLE-QUOTED.** (e.g., `"start_time"`, not `start_time`).
+  * **NO TRAILING COMMAS** are allowed (e.g., `{"key": "value"}` is correct; `{"key": "value",}` is incorrect).
+  * **ALL INNER DOUBLE QUOTES** within the `transcript` or `transcript_english` values **MUST BE ESCAPED** with a backslash (`\`).
+    * Example: `"The Agent asked, \"Are you ready?\""`
 
 persona_analyzer_prompt: |
   You are an expert customer profiler for a solar energy company.
@@ -85,7 +90,7 @@ persona_analyzer_prompt: |
   persona_summary:
     - persona_tagline
     - three_key_traits (must have evidence)
-    - lead_potential_score (align with Buying_Temperature)
+    - lead_potential_score (Take average from above 12 points and give the folowing score: High/Medium/Low)
   Validation:
     - If absent → "Not Mentioned"/null
     - No keys outside schema
