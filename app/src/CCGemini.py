@@ -33,7 +33,6 @@ class AudioAnalyticsController:
     def read_audio(self, audio_file):
         '''Reads audio file and uploads it to Gemini.'''
         try:
-            
             response = genai.upload_file(path=audio_file)
             self.logger.log(f"Audio upload successful")
             return response
