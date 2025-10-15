@@ -21,13 +21,16 @@ from app.core import config
 logger = get_logger(__name__)
 
 
-def transcribe_chunk_worker(s3_object_key: str):
+def transcribe_chunk_worker(chunk_info: dict):
     """
     A top-level worker function for multiprocessing. It creates its own clients,
     generates a pre-signed URL for a given S3 object key, transcribes, and cleans up.
     """
     try:
-        logger.info(f"Worker process {os.getpid()} starting on S3 object: {s3_object_key}")
+        s3_object_key = chunk_info['object_key']
+        sequence = chunk_info['sequence']
+        logger.info(f"Worker process {os.getpid()} starting on S3 object: {s3_object_key} (sequence: {sequence})")
+
         llm_service = LLMService()
         s3_helper = S3Helper()
 
@@ -36,10 +39,18 @@ def transcribe_chunk_worker(s3_object_key: str):
             raise ValueError("Failed to generate presigned URL for chunk.")
 
         result = llm_service.transcribe_audio(presigned_url)
-        return result
+        return {
+            'sequence': sequence,
+            'transcription': result,
+            'object_key': s3_object_key
+        }
     except Exception as e:
         logger.error(f"Worker process {os.getpid()} failed on {s3_object_key}: {e}", exc_info=True)
-        return {"error": str(e), "chunk": s3_object_key}
+        return {
+            'sequence': chunk_info.get('sequence', -1),
+            'error': str(e),
+            'object_key': s3_object_key
+        }
     finally:
         if 's3_helper' in locals():
             s3_helper.delete_from_s3(s3_object_key)
@@ -54,6 +65,48 @@ class AudioProcessingService:
         self.helper = Helper()
         self.s3_helper = S3Helper()
         self.email_service = EmailService()
+
+    def split_audio_with_sequence(self, chunks_list):
+        """Add sequence tracking to existing chunks"""
+        sequenced_chunks = []
+        for i, (chunk_name, chunk_path) in enumerate(chunks_list):
+            sequenced_chunks.append({
+                'sequence': i,
+                'chunk_name': chunk_name,
+                'chunk_path': chunk_path
+            })
+        return sequenced_chunks
+
+    async def transcribe_chunks_with_order(self, sequenced_chunks):
+        """Upload chunks to S3 and transcribe while preserving order"""
+        chunk_infos = []
+
+        # Upload chunks to S3 with sequence info
+        for chunk_info in sequenced_chunks:
+            local_chunk_path = str(config.TEMP_CHUNK_DIR / chunk_info['chunk_name'])
+            chunk_object_key = f"chunks/{uuid.uuid4()}-{chunk_info['chunk_name']}"
+
+            if self.s3_helper.upload_to_s3(local_chunk_path, chunk_object_key):
+                chunk_infos.append({
+                    'sequence': chunk_info['sequence'],
+                    'object_key': chunk_object_key
+                })
+
+        # Process chunks with multiprocessing
+        with multiprocessing.Pool(processes=multiprocessing.cpu_count() - 1) as pool:
+            results = pool.map(transcribe_chunk_worker, chunk_infos)
+
+        # Filter successful results and sort by sequence
+        successful_results = []
+        for result in results:
+            if not (isinstance(result, dict) and 'error' in result):
+                successful_results.append(result)
+
+        # Sort by sequence before formatting
+        sorted_results = sorted(successful_results, key=lambda x: x['sequence'])
+        transcriptions = [r['transcription'] for r in sorted_results]
+
+        return self.helper.format_results(transcriptions)
 
     @traceable(name="Full Audio Analysis Pipeline")
     async def process_full_audio_analysis(
@@ -126,18 +179,10 @@ class AudioProcessingService:
                 transcription_content = self.llm_service.transcribe_audio(presigned_url)
             else:
                 chunks_list = self.helper.slice_and_save_audio_librosa((y, sr))
-                chunk_keys = []
-                for chunk_name, _ in chunks_list:
-                    local_chunk_path = str(config.TEMP_CHUNK_DIR / chunk_name)
-                    chunk_object_key = f"chunks/{uuid.uuid4()}-{chunk_name}"
-                    if self.s3_helper.upload_to_s3(local_chunk_path, chunk_object_key):
-                        chunk_keys.append(chunk_object_key)
 
-                with multiprocessing.Pool(processes=multiprocessing.cpu_count() - 1) as pool:
-                    results = pool.map(transcribe_chunk_worker, chunk_keys)
-
-                successful_results = [r for r in results if not (isinstance(r, dict) and 'error' in r)]
-                transcription_content = self.helper.format_results(successful_results)
+                # Use sequence tracking for chunks
+                sequenced_chunks = self.split_audio_with_sequence(chunks_list)
+                transcription_content = await self.transcribe_chunks_with_order(sequenced_chunks)
 
             if not transcription_content:
                 raise ValueError("Transcription failed or produced no content.")
@@ -196,4 +241,3 @@ class AudioProcessingService:
         logger.info(f"Successfully updated metadata for {final_call_record['audio_filename']} with analysis.")
 
         return final_call_record
-
