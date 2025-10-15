@@ -1,69 +1,52 @@
+# app/src/logger.py
 
-# Centralized logging configuration for the application (creates logs/logs.txt at root level)
-
-# my_loggers.py
 import logging
-import os
-# from logging.handlers import TimedRotatingFileHandler
-from concurrent_log_handler import ConcurrentRotatingFileHandler as TimedRotatingFileHandler
+import sys
+from concurrent_log_handler import ConcurrentRotatingFileHandler
+from app.core import config
+
+# --- Configuration ---
+LOG_FORMAT = "%(asctime)s - %(levelname)s - [%(name)s:%(funcName)s:%(lineno)d] - %(message)s"
 
 
-# Define a single root directory for all logs
-LOGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..","logs"))
-os.makedirs(LOGS_DIR, exist_ok=True)
+def get_logger(name: str) -> logging.Logger:
+    """
+    Initializes and retrieves a logger instance with predefined handlers.
+    Avoids duplicate handler attachment.
+    """
+    logger = logging.getLogger(name)
 
-class InfoLogger:
-    """A logger for general application information and events."""
-    def __init__(self, name="app_logger"):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.INFO)
-        
-        formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(name)s - %(message)s")
-        
-        if not self.logger.handlers:
-            # File handler with daily rotation, keeping 7 backups
-            log_file = os.path.join(LOGS_DIR, "app.log")
-            file_handler = TimedRotatingFileHandler(
-                log_file,
-                mode="a",
-                maxBytes=10 * 1024 * 1024,  # 10 MB
-                backupCount=10
-            )
-            file_handler.setFormatter(formatter)
-            self.logger.addHandler(file_handler)
-            
-            # Console handler
-            stream_handler = logging.StreamHandler()
-            stream_handler.setFormatter(formatter)
-            self.logger.addHandler(stream_handler)
+    # Check if handlers are already configured to prevent duplication
+    if logger.hasHandlers():
+        return logger
 
-    def log(self, message: str):
-        """Logs an INFO level message."""
-        self.logger.info(message)
+    logger.setLevel(logging.INFO)
 
-class ErrorLogger:
-    """A dedicated logger for error and exception handling."""
-    def __init__(self, name="error_logger"):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.ERROR)
-        
-        error_formatter = logging.Formatter(
-            "%(asctime)s - %(levelname)s - %(name)s - %(funcName)s - %(lineno)d - %(message)s"
-        )
-        
-        if not self.logger.handlers:
-            # File handler with daily rotation, keeping 7 backups
-            log_file = os.path.join(LOGS_DIR, "errors.log")
-            file_handler = TimedRotatingFileHandler(
-                log_file,
-                mode="a",
-                maxBytes=10 * 1024 * 1024,  # 10 MB
-                backupCount=5
-            )
-            file_handler.setFormatter(error_formatter)
-            self.logger.addHandler(file_handler)
-            self.logger.propagate = False  # Crucial: prevents errors from bubbling up to the info logger
+    # --- Handlers ---
+    # Console handler for real-time output
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    console_handler.setLevel(logging.INFO)
 
-    def log(self, message: str):
-        """Logs an ERROR level message."""
-        self.logger.error(message)
+    # Rotating file handler for general logs
+    info_file_handler = ConcurrentRotatingFileHandler(
+        config.LOGS_DIR / "app.log", "a", maxBytes=10 * 1024 * 1024, backupCount=10
+    )
+    info_file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    info_file_handler.setLevel(logging.INFO)
+
+    # Rotating file handler specifically for errors
+    error_file_handler = ConcurrentRotatingFileHandler(
+        config.LOGS_DIR / "errors.log", "a", maxBytes=10 * 1024 * 1024, backupCount=5
+    )
+    error_file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    error_file_handler.setLevel(logging.ERROR)
+
+    logger.addHandler(console_handler)
+    logger.addHandler(info_file_handler)
+    logger.addHandler(error_file_handler)
+
+    # Prevent logs from bubbling up to the root logger
+    logger.propagate = False
+
+    return logger

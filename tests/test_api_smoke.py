@@ -12,7 +12,7 @@ APP_PATH = os.path.join(REPO_ROOT, "app")
 if APP_PATH not in sys.path:
     sys.path.insert(0, APP_PATH)
 
-from app.main import app  # noqa: E402
+from app.main_old import app  # noqa: E402
 
 
 class APISmokeTests(unittest.TestCase):

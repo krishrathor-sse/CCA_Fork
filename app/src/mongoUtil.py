@@ -1,135 +1,106 @@
-import os
-from dotenv import load_dotenv
-from pymongo import MongoClient, UpdateOne, ReturnDocument
-from bson import ObjectId
-from typing import List, Dict, Optional, Union
+from pymongo import MongoClient, UpdateOne, ReplaceOne
+from typing import List, Dict, Optional
+
+from app.core import config
+from .logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class MongoUtil:
-    def __init__(
-        self,
-        mongo_uri: Optional[str] = None,
-        db_name: Optional[str] = None,
-        collection_name: Optional[str] = None,
-        dotenv_path: Optional[str] = None,
-    ):
-        # Load .env early
-        if dotenv_path:
-            load_dotenv(dotenv_path)
-        else:
-            load_dotenv()
+    """A utility class for handling MongoDB operations with robust configuration and logging."""
 
-        # Prefer explicit args, fallback to env
-        self.mongo_uri = mongo_uri or os.getenv("MONGO_URI")
-        self.db_name = db_name or os.getenv("MONGO_DB_NAME")
-        self.collection_name = collection_name or os.getenv("MONGO_COLLECTION")
-        self.meta_collection_name = os.getenv("MONGO_META_COLLECTION")
+    def __init__(self):
+        """Initializes the MongoDB client and validates essential configuration."""
+        self.mongo_uri = config.MONGO_URI
+        self.db_name = config.MONGO_DB_NAME
+        self.default_collection_name = config.MONGO_COLLECTION
 
-        # Validate config to avoid None indexing errors
-        if not self.mongo_uri:
-            raise ValueError("MONGO_URI is required but not set.")
-        if not self.db_name:
-            raise ValueError("MONGO_DB_NAME is required but not set.")
-        if not self.collection_name:
-            raise ValueError("MONGO_COLLECTION is required but not set.")
+        # --- VALIDATION ---
+        # Ensure critical configuration variables are loaded from the .env file.
+        if not self.mongo_uri or not self.db_name:
+            logger.critical("MONGO_URI and MONGO_DB_NAME must be set in the .env file.")
+            raise ValueError("MongoDB configuration is missing.")
 
-        self.client = self._get_mongo_client()
+        if not self.default_collection_name:
+            logger.critical("Default MONGO_COLLECTION is not set in the .env file.")
+            raise ValueError("Default MongoDB collection name is missing.")
 
-    def _get_mongo_client(self) -> MongoClient:
-        return MongoClient(self.mongo_uri)
+        try:
+            self.client = MongoClient(self.mongo_uri, serverSelectionTimeoutMS=5000)
+            # The ismaster command is a lightweight way to check the connection.
+            self.client.admin.command('ismaster')
+            logger.info("Successfully connected to MongoDB.")
+            self.db = self.client[self.db_name]
+        except Exception as e:
+            logger.critical(f"Failed to connect to MongoDB: {e}", exc_info=True)
+            raise
 
     def _get_collection(self, collection_name: Optional[str] = None):
-        # Centralized place; raises clear errors if misconfigured
-        if not isinstance(self.db_name, str) or not self.db_name:
-            raise ValueError(f"Invalid db name: {self.db_name!r}")
-        if not isinstance(collection_name, str) or not collection_name:
-            raise ValueError(f"Invalid collection name: {collection_name!r}")
-        db = self.client[self.db_name]
-        return db[collection_name]
+        """
+        Gets a collection object, prioritizing the provided name, then falling back to the default.
+        """
+        target_name = collection_name or self.default_collection_name
 
-    # -------------------------
-    # ObjectId helpers
-    # -------------------------
-    @staticmethod
-    def _stringify_object_ids(obj):
-        """Recursively convert bson.ObjectId to str for JSON safety."""
-        if isinstance(obj, dict):
-            return {k: MongoUtil._stringify_object_ids(v) for k, v in obj.items()}
-        if isinstance(obj, list):
-            return [MongoUtil._stringify_object_ids(v) for v in obj]
-        if isinstance(obj, ObjectId):
-            return str(obj)
-        return obj
+        if not target_name:
+            raise ValueError("No collection name was specified and no default collection is configured.")
 
-    @staticmethod
-    def to_object_id(value: Union[str, ObjectId, None]) -> Optional[ObjectId]:
-        """Convert a hex string to ObjectId; pass through if already ObjectId; None stays None."""
-        if value is None or isinstance(value, ObjectId):
-            return value
-        return ObjectId(value)
+        return self.db[target_name]
 
-    def fetch_documents(
-        self,
-        query: Optional[Dict] = None,
-        projection: Optional[Dict] = None,
-        sort: Optional[List[tuple]] = None,
-        limit: Optional[int] = None,
-    ) -> List[Dict]:
-        col = self._get_collection()
-        if query is None:
-            query = {}
-        cursor = col.find(query, projection)
-        if sort:
-            cursor = cursor.sort(sort)
-        if limit:
-            cursor = cursor.limit(limit)
-        return list(cursor)
-
-    def insert_documents(self, documents: List[Dict], collection_name=None, return_ids: bool = False) -> Optional[List[str]]:
-        if collection_name is None:
-            collection_name = self.collection_name
+    def insert_documents(self, documents: List[Dict], collection_name: Optional[str] = None):
+        """Inserts one or more documents into a specified collection."""
         if not documents:
-            print("No documents to insert.")
-            return None
-        col = self._get_collection(collection_name)
-        if len(documents) == 1:
-            result = col.insert_one(documents[0])
-            print(f"Inserted 1 document into {self.collection_name}")
-            return [str(result.inserted_id)] if return_ids else None
-        else:
-            result = col.insert_many(documents)
-            print(f"Inserted {len(documents)} documents into {self.collection_name}")
-            return [str(_id) for _id in result.inserted_ids] if return_ids else None
+            logger.warning("No documents provided to insert.")
+            return
 
-    def update_documents(
-        self,
-        updates: List[Dict[str, Union[Dict, str]]],
-        upsert: bool = False,
-        collection_name: Optional[str] = None,
-        return_upserted_ids: bool = False,
-    ) -> Optional[Dict[int, str]]:
-        """
-        Perform bulk updates. If upsert=True, you can get upserted ids by setting return_upserted_ids.
+        collection = self._get_collection(collection_name)
+        try:
+            if len(documents) == 1:
+                result = collection.insert_one(documents[0])
+                logger.info(f"Inserted 1 document into '{collection.name}' with ID: {result.inserted_id}")
+            else:
+                result = collection.insert_many(documents, ordered=False)
+                logger.info(f"Inserted {len(result.inserted_ids)} documents into '{collection.name}'")
+        except Exception as e:
+            logger.error(f"Failed to insert documents into '{collection.name}': {e}", exc_info=True)
+            raise
 
-        Returns a mapping of bulk operation index -> upserted _id (as str) when return_upserted_ids is True, else None.
-        Note: For matched (non-upsert) updates, MongoDB does not return ids; consider using find_one_and_update for that use-case.
-        """
-        if collection_name is None:
-            collection_name = self.collection_name
+    def update_documents(self, updates: List[Dict], collection_name: Optional[str] = None, upsert: bool = False):
+        """Performs a bulk update operation on a specified collection."""
         if not updates:
-            print("No updates to perform.")
-            return None
-        col = self._get_collection(collection_name)
-        operations = [UpdateOne(u["filter"], u["update"], upsert=upsert) for u in updates]
-        result = col.bulk_write(operations)
-        print(
-            f"Matched {result.matched_count}, Modified {result.modified_count}, Upserted {len(result.upserted_ids)}"
-        )
-        if return_upserted_ids and result.upserted_ids:
-            return {idx: str(oid) for idx, oid in result.upserted_ids.items()}
-        return None
+            logger.warning("No updates provided to perform.")
+            return
 
-    def delete_documents(self, query: Dict, collection_name: Optional[str] = None) -> None:
-        col = self._get_collection(collection_name)
-        result = col.delete_many(query)
-        print(f"Deleted {result.deleted_count} documents from {collection_name}")
+        collection = self._get_collection(collection_name)
+        operations = [UpdateOne(u["filter"], u["update"], upsert=upsert) for u in updates]
+        try:
+            result = collection.bulk_write(operations, ordered=False)
+            logger.info(
+                f"DB update on '{collection.name}': "
+                f"Matched={result.matched_count}, "
+                f"Modified={result.modified_count}, "
+                f"Upserted={result.upserted_count}"
+            )
+        except Exception as e:
+            logger.error(f"Failed to update documents in '{collection.name}': {e}", exc_info=True)
+            raise
+
+    def upsert_document(self, query: Dict, document_data: Dict, collection_name: Optional[str] = None):
+        """
+        Updates a single document if it matches the query, otherwise inserts it.
+        This prevents duplicate key errors by replacing the entire document.
+        """
+        collection = self._get_collection(collection_name)
+        try:
+            # ReplaceOne with upsert=True is the standard way to perform an upsert.
+            # It will replace the entire document if found, or create it if not.
+            result = collection.replace_one(query, document_data, upsert=True)
+
+            if result.upserted_id:
+                logger.info(f"Inserted new document into '{collection.name}' with ID: {result.upserted_id}")
+            else:
+                logger.info(f"Updated document in '{collection.name}' that matched query: {query}")
+        except Exception as e:
+            logger.error(f"Failed to upsert document in '{collection.name}': {e}", exc_info=True)
+            raise
 
