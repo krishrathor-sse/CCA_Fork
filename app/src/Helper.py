@@ -3,7 +3,8 @@ import configparser
 from moviepy import VideoFileClip
 import soundfile as sf
 import numpy as np
-import re
+import re, io
+from pydub import AudioSegment
 import yaml
 from pypdf import PdfReader
 from typing import List, Dict, Union
@@ -364,7 +365,21 @@ class Helper:
                 conversation+=f"\t{transcription}:\n"
 
         return conversation
+    
 
+    def m4a_to_wav(self, audio_path):
+        """
+        Convert M4A audio bytes to WAV format bytes.
+        
+        Args:
+            m4a_bytes (bytes): Raw M4A audio file bytes
+            """
+        wav_path = audio_path.replace(".m4a", ".wav")
+        audio = AudioSegment.from_file(audio_path, format="m4a")
+        audio.export(wav_path, format="wav")
+        return wav_path
+    
+    
     def calculate_and_update_tokens(self,final_meta_data: Dict) -> Dict:
         """
         Calculates total input, output, and overall tokens from chunks_metadata,

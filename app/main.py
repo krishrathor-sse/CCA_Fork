@@ -99,11 +99,16 @@ async def audio_transcription(request: Request, audio: UploadFile = File(...)):
             
             original_name=audio.filename
             details = await audio.read()
+
             tmp_path = tmp.name
             tmp.write(details)
+
             if tmp_path.endswith(".mp4"):
                 tmp_path = helper.video_to_audio(tmp_path)
 
+            if tmp_path.endswith(".m4a"):
+                tmp_path = helper.m4a_to_wav(tmp_path)
+            print("Temporary audio path:", tmp_path)
             # audio_info = AudioSegment.from_file(tmp_path)
             y, sr = librosa.load(tmp_path, sr=None)
             num_samples = len(y)             # total samples
