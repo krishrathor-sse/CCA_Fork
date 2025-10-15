@@ -36,7 +36,8 @@ class EmailService:
             recipient_email: str,
             uploader_name: str,
             call_id: str,
-            analysis_json: dict
+            analysis_json: dict,
+            call_details_url: str
     ):
         """
         Sends an email with the completed analysis as a JSON attachment.
@@ -63,6 +64,7 @@ class EmailService:
             Lead ID: {analysis_json.get('lead_id', 'N/A')}
 
             The full analysis report is attached to this email as a JSON file.
+            Access the call analysis dashboard here: {call_details_url}
 
             Thank you,
             {config.MAIL_FROM_NAME or "The Team"}

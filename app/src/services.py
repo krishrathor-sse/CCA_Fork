@@ -149,7 +149,8 @@ class AudioProcessingService:
                 recipient_email=uploader_email,
                 uploader_name=uploader_name,
                 call_id=call_id,
-                analysis_json=analysis_result
+                analysis_json=analysis_result,
+                call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
             )
         finally:
             # Crucial cleanup step: remove the persistent temp file created by the endpoint.

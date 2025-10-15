@@ -64,6 +64,9 @@ MAIL_STARTTLS = os.getenv("MAIL_STARTTLS", "True").lower() in ('true', '1', 't')
 MAIL_SSL_TLS = os.getenv("MAIL_SSL_TLS", "False").lower() in ('true', '1', 't')
 MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME")
 
+DASHBOARD_BASE_URL = os.getenv("DASHBOARD_BASE_URL", "https://your-dashboard.com")
+
+
 def initialize_directories():
     """Create necessary directories on startup if they don't exist."""
     TEMP_DIR.mkdir(exist_ok=True)
