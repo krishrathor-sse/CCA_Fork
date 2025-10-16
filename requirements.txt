@@ -1,6 +1,7 @@
 # ---- Core Web Framework ----
 fastapi
 uvicorn
+motor==3.7.1
 
 # ---- AI & LangChain / LangSmith ----
 langchain
