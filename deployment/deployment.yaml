@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cca
+  namespace: solarsquare-ai-ml
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cca
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  minReadySeconds: 5
+  template:
+    metadata:
+      labels:
+        app: cca
+    spec:
+      serviceAccountName: stg-aiml-irsa-service-account
+      containers:
+        - name: cca
+          image: CONTAINER_IMAGE
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 9055
+          resources:
+            requests:
+              memory: "200Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "250m"
+          envFrom:
+            - secretRef:
+                name: cca-secret
+          volumeMounts:
+            - name: secrets-store-inline
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: secrets-store-inline
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: cca-secret-provider
+      # imagePullSecrets:
+      #   - name: gessa-docker-hub
