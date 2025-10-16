@@ -85,12 +85,14 @@ async def test_email_sending(
             "transcription": [{"speaker": "Test", "transcript_english": "This is a test transcript."}]
         }
 
+        test_call_details_url = f"{config.DASHBOARD_BASE_URL}/call/{sample_call_id}"
         # Call the email service directly with the sample data
         await email_service.send_analysis_complete_email(
             recipient_email=recipient_email,
             uploader_name="Test User",
             call_id=sample_call_id,
-            analysis_json=sample_analysis_json
+            analysis_json=sample_analysis_json,
+            call_details_url=test_call_details_url
         )
         return {"message": f"Test email successfully sent to {recipient_email}. Please check your inbox."}
     except Exception as e:
