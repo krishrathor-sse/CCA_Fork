@@ -24,17 +24,19 @@ from app.src.llm_service import LLMService
 from app.src.email_service import EmailService # <-- Import EmailService
 
 # --- App Initialization ---
-config.initialize_directories()
-app = FastAPI(title="Contact Center Analytics API")
-logger = get_logger(__name__)
+app = FastAPI(debug=True)
+origins = ["*"]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=origins,
+    allow_credentials=True,  # Allow cookies to be included in cross-origin requests
+    allow_methods=["*"],     # Allow all HTTP methods (GET, POST, PUT, DELETE, etc.)
+    allow_headers=["*"],     # Allow all headers in the request
 )
+
+config.initialize_directories()
+logger = get_logger(__name__)
 
 # --- Pydantic Models ---
 class QuestionRequest(BaseModel):
