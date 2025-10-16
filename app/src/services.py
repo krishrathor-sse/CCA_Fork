@@ -12,6 +12,7 @@ from langsmith import traceable
 
 from .llm_service import LLMService
 from .mongoUtil import MongoUtil
+from .mongodb_service import fetch_lead_and_sc_details
 from .Helper import Helper
 from .logger import get_logger
 from .s3_helper import S3Helper
@@ -124,6 +125,18 @@ class AudioProcessingService:
         """
         logger.info(f"Starting background processing for Call ID: {call_id} using file: {temp_file_path}")
         try:
+            # Fetch lead and SC details from MongoDB
+            lead_details = await fetch_lead_and_sc_details(lead_id)
+            customer_name = None
+            sc_name = None
+
+            if lead_details:
+                customer_name = lead_details.get("customer_first_name")
+                sc_name = lead_details.get("sc_first_name")
+                logger.info(f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}")
+            else:
+                logger.warning(f"No lead details found for lead_id: {lead_id}")
+
             # Pass the file path and filename down to the transcription stage.
             transcription_result = await self._transcribe_audio(temp_file_path, original_filename)
             if transcription_result.get("error"):
@@ -134,6 +147,10 @@ class AudioProcessingService:
             transcription_result['lead_id'] = lead_id
             transcription_result['uploader_name'] = uploader_name
             transcription_result['uploader_email'] = uploader_email
+
+            # Add customer and SC details to the analysis result
+            transcription_result['Customer Name'] = customer_name
+            transcription_result['SC'] = sc_name
 
             analysis_result = await self._analyze_transcription(transcription_result)
 
@@ -152,6 +169,8 @@ class AudioProcessingService:
                 analysis_json=analysis_result,
                 call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
             )
+        except Exception as e:
+            logger.error(f"Error in full audio analysis pipeline for Call ID {call_id}: {e}", exc_info=True)
         finally:
             # Crucial cleanup step: remove the persistent temp file created by the endpoint.
             if os.path.exists(temp_file_path):
