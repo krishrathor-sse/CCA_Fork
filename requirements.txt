@@ -1,31 +1,15 @@
 # ---- Core Web Framework ----
-fastapi==0.116.1
-uvicorn[standard]==0.35.0
-
-# ---- AI & LangChain / LangSmith ----
+fastapi
+uvicorn[standard]
+python-multipart
 langchain
-langchain-google-genai
-langsmith
-google-generativeai==0.8.5
-
-# ---- Data & Media Processing ----
-librosa==0.11.0
-moviepy==2.2.1
-soundfile==0.13.1
-pypdf==6.0.0
-PyYAML==6.0.2
-
-# ---- Database & Cloud Storage ----
-pymongo==4.15.1
-boto3
-json-repair==0.52.0
-
-# ---- Core Data Models & Validation (v1) ----
-pydantic==1.10.13
-pydantic-settings==1.2.0
-
-# ---- Utilities & Email ----
-python-dotenv==1.1.1
 concurrent-log-handler
+librosa
+langchain-google-genai
+pypdf
+json-repair
+pymongo
+motor
+boto3
 fastapi-mail
-python-multipart==0.0.20
+moviepy==1.0.3
