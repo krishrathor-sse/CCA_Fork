@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 EXPOSE 9050
 
 # Change working directory to scripts/Gemini
-WORKDIR ./
+WORKDIR /app
 
 # Run FastAPI with main:app
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9055"]
