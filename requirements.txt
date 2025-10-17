@@ -2,10 +2,8 @@
 fastapi
 uvicorn[standard]
 python-multipart
-langchain
 concurrent-log-handler
 librosa
-langchain-google-genai
 pypdf
 json-repair
 pymongo
@@ -13,3 +11,15 @@ motor
 boto3
 fastapi-mail
 moviepy==1.0.3
+
+# ---- LangChain Stack (compatible set) ----
+langchain==0.3.27
+langchain-core==0.3.79
+langchain-google-genai==2.0.10
+langchain-openai==0.3.35
+langchain-text-splitters==0.3.11
+langgraph==0.6.10
+langgraph-checkpoint==2.1.2
+langgraph-prebuilt==0.6.4
+langgraph-sdk==0.2.9
+langsmith==0.4.34
