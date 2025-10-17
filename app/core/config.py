@@ -60,6 +60,7 @@ S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
 # --- Email Settings ---
 MAIL_USERNAME = os.getenv("MAIL_USERNAME")
 MAIL_PASSWORD = os.getenv("MAIL_PASSWORD")
+AWS_MAIL_REGION = os.getenv("AWS_MAIL_REGION")
 MAIL_FROM = os.getenv("MAIL_FROM")
 MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
 MAIL_SERVER = os.getenv("MAIL_SERVER")
@@ -67,7 +68,7 @@ MAIL_STARTTLS = os.getenv("MAIL_STARTTLS", "True").lower() in ('true', '1', 't')
 MAIL_SSL_TLS = os.getenv("MAIL_SSL_TLS", "False").lower() in ('true', '1', 't')
 MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME")
 
-DASHBOARD_BASE_URL = os.getenv("DASHBOARD_BASE_URL", "https://your-dashboard.com")
+DASHBOARD_BASE_URL = os.getenv("DASHBOARD_BASE_URL", "https://dialogiq-qa.solarsquare.in/")
 
 
 def initialize_directories():
