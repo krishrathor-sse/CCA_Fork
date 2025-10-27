@@ -1,0 +1,263 @@
+import tempfile
+import os
+import shutil
+import asyncio
+import multiprocessing
+import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import librosa
+from fastapi import UploadFile
+from langsmith import traceable
+
+from .llm_service import LLMService
+from .mongoUtil import MongoUtil
+from .mongodb_service import fetch_lead_and_sc_details
+from .Helper import Helper
+from .logger import get_logger
+from .s3_helper import S3Helper
+from .email_service import EmailService
+from app.core import config
+
+logger = get_logger(__name__)
+
+
+def transcribe_chunk_worker(chunk_info: dict):
+    """
+    A top-level worker function for multiprocessing. It creates its own clients,
+    generates a pre-signed URL for a given S3 object key, transcribes, and cleans up.
+    """
+    try:
+        s3_object_key = chunk_info['object_key']
+        sequence = chunk_info['sequence']
+        logger.info(f"Worker process {os.getpid()} starting on S3 object: {s3_object_key} (sequence: {sequence})")
+
+        llm_service = LLMService()
+        s3_helper = S3Helper()
+
+        presigned_url = s3_helper.generate_presigned_url(s3_object_key)
+        if not presigned_url:
+            raise ValueError("Failed to generate presigned URL for chunk.")
+
+        result = llm_service.transcribe_audio(presigned_url)
+        return {
+            'sequence': sequence,
+            'transcription': result,
+            'object_key': s3_object_key
+        }
+    except Exception as e:
+        logger.error(f"Worker process {os.getpid()} failed on {s3_object_key}: {e}", exc_info=True)
+        return {
+            'sequence': chunk_info.get('sequence', -1),
+            'error': str(e),
+            'object_key': s3_object_key
+        }
+    finally:
+        if 's3_helper' in locals():
+            s3_helper.delete_from_s3(s3_object_key)
+
+
+class AudioProcessingService:
+    """Orchestrates the entire audio analysis pipeline using S3 for storage."""
+
+    def __init__(self):
+        self.llm_service = LLMService()
+        self.db_util = MongoUtil()
+        self.helper = Helper()
+        self.s3_helper = S3Helper()
+        self.email_service = EmailService()
+
+    def split_audio_with_sequence(self, chunks_list):
+        """Add sequence tracking to existing chunks"""
+        sequenced_chunks = []
+        for i, (chunk_name, chunk_path) in enumerate(chunks_list):
+            sequenced_chunks.append({
+                'sequence': i,
+                'chunk_name': chunk_name,
+                'chunk_path': chunk_path
+            })
+        return sequenced_chunks
+
+    async def transcribe_chunks_with_order(self, sequenced_chunks):
+        """Upload chunks to S3 and transcribe while preserving order"""
+        chunk_infos = []
+
+        # Upload chunks to S3 with sequence info
+        for chunk_info in sequenced_chunks:
+            local_chunk_path = str(config.TEMP_CHUNK_DIR / chunk_info['chunk_name'])
+            chunk_object_key = f"chunks/{uuid.uuid4()}-{chunk_info['chunk_name']}"
+
+            if self.s3_helper.upload_to_s3(local_chunk_path, chunk_object_key):
+                chunk_infos.append({
+                    'sequence': chunk_info['sequence'],
+                    'object_key': chunk_object_key
+                })
+
+        # Process chunks with multiprocessing
+        with multiprocessing.Pool(processes=multiprocessing.cpu_count() - 1) as pool:
+            results = pool.map(transcribe_chunk_worker, chunk_infos)
+
+        # Filter successful results and sort by sequence
+        successful_results = []
+        for result in results:
+            if not (isinstance(result, dict) and 'error' in result):
+                successful_results.append(result)
+
+        # Sort by sequence before formatting
+        sorted_results = sorted(successful_results, key=lambda x: x['sequence'])
+        transcriptions = [r['transcription'] for r in sorted_results]
+
+        return self.helper.format_results(transcriptions)
+
+    @traceable(name="Full Audio Analysis Pipeline")
+    async def process_full_audio_analysis(
+            self,
+            temp_file_path: str,
+            original_filename: str,
+            call_id: str,
+            lead_id: str,
+            uploader_email: str,
+            uploader_name: str,
+    ):
+        """
+        Handles the full pipeline in the background using a temp file path,
+        sends an email upon completion, and cleans up the temp file.
+        """
+        logger.info(f"Starting background processing for Call ID: {call_id} using file: {temp_file_path}")
+        try:
+            # Fetch lead and SC details from MongoDB
+            lead_details = await fetch_lead_and_sc_details(lead_id)
+            customer_name = None
+            sc_name = None
+
+            if lead_details:
+                customer_name = lead_details.get("customer_first_name")
+                sc_name = lead_details.get("sc_first_name")
+                logger.info(f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}")
+            else:
+                logger.warning(f"No lead details found for lead_id: {lead_id}")
+
+            # Pass the file path and filename down to the transcription stage.
+            transcription_result = await self._transcribe_audio(temp_file_path, original_filename)
+            if transcription_result.get("error"):
+                logger.error(f"Transcription failed for Call ID {call_id}. Aborting.")
+                return
+
+            transcription_result['call_id'] = call_id
+            transcription_result['lead_id'] = lead_id
+            transcription_result['uploader_name'] = uploader_name
+            transcription_result['uploader_email'] = uploader_email
+
+            # Add customer and SC details to the analysis result
+            transcription_result['Customer Name'] = customer_name
+            transcription_result['SC'] = sc_name
+
+            analysis_result = await self._analyze_transcription(transcription_result)
+
+            query = {"call_id": call_id}
+            self.db_util.upsert_document(
+                query=query,
+                document_data=analysis_result,
+                collection_name=config.MONGO_COLLECTION
+            )
+            logger.info(f"Successfully upserted full analysis for Call ID: {call_id}")
+
+            await self.email_service.send_analysis_complete_email(
+                recipient_email=uploader_email,
+                uploader_name=uploader_name,
+                call_id=call_id,
+                analysis_json=analysis_result,
+                call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
+            )
+        except Exception as e:
+            logger.error(f"Error in full audio analysis pipeline for Call ID {call_id}: {e}", exc_info=True)
+        finally:
+            # Crucial cleanup step: remove the persistent temp file created by the endpoint.
+            if os.path.exists(temp_file_path):
+                logger.info(f"Cleaning up temporary file: {temp_file_path}")
+                os.remove(temp_file_path)
+
+    @traceable(name="Audio Transcription Stage")
+    async def _transcribe_audio(self, temp_file_path: str, original_filename: str):
+        """
+        This method now accepts a file path to a persistent temp file instead
+        of a direct UploadFile object.
+        """
+        unique_object_key = f"uploads/{uuid.uuid4()}-{original_filename}"
+
+        try:
+            # The file is already saved, so we directly upload from the provided path.
+            self.s3_helper.upload_to_s3(temp_file_path, unique_object_key)
+
+            y, sr = librosa.load(temp_file_path, sr=None)
+            duration = librosa.get_duration(y=y, sr=sr)
+
+            transcription_content = None
+            if duration < 15 * 60:
+                presigned_url = self.s3_helper.generate_presigned_url(unique_object_key)
+                if not presigned_url: raise ValueError("Failed to get presigned URL.")
+                transcription_content = self.llm_service.transcribe_audio(presigned_url)
+            else:
+                chunks_list = self.helper.slice_and_save_audio_librosa((y, sr))
+
+                # Use sequence tracking for chunks
+                sequenced_chunks = self.split_audio_with_sequence(chunks_list)
+                transcription_content = await self.transcribe_chunks_with_order(sequenced_chunks)
+
+            if not transcription_content:
+                raise ValueError("Transcription failed or produced no content.")
+
+            current_time = datetime.now(ZoneInfo("UTC"))
+            final_result = {
+                "transcription": transcription_content,
+                "audio_duration": duration,
+                "audio_filename": original_filename,
+                "processed_at": current_time.strftime("%d/%m/%y %H:%M:%S"),
+                "UTC_Timestamp": current_time.isoformat()
+            }
+            query = {"audio_filename": original_filename}
+            self.db_util.upsert_document(query, final_result, collection_name=config.MONGO_METADATA_COLLECTION)
+            return final_result
+
+        except Exception as e:
+            logger.error(f"Error during audio transcription for {original_filename}: {e}", exc_info=True)
+            return {"error": str(e)}
+        finally:
+            self.s3_helper.delete_from_s3(unique_object_key)
+            # We no longer delete the temp file here; it's handled in the main pipeline method.
+            shutil.rmtree(config.TEMP_CHUNK_DIR, ignore_errors=True)
+            config.TEMP_CHUNK_DIR.mkdir(exist_ok=True)
+
+    @traceable(name="Transcription Analysis Stage")
+    async def _analyze_transcription(self, transcription_data: dict):
+        logger.info(f"Starting analysis for {transcription_data.get('audio_filename')}")
+        transcript_text = self.helper.transition_to_conversation(transcription_data['transcription'])
+
+        persona_guidelines = self.helper.parse_questionnaire_yaml(config.PERSONA_QUESTIONNAIRE_FILE)
+        sop_points = self.helper.load_sop_scheduling_yaml(config.SOP_SCHEDULING_FILE)['points']
+        questionnaire = self.helper.parse_questionnaire_yaml(config.QUESTIONNAIRE_FILE)
+
+        tasks = [
+            self.llm_service.agent_persona_analyzer(transcript_text, persona_guidelines),
+            self.llm_service.agent_sop_adherence(transcript_text, sop_points),
+            self.llm_service.agent_lead_scoring(transcript_text, questionnaire)
+        ]
+        results = await asyncio.gather(*tasks)
+
+        final_call_record = transcription_data.copy()
+        update_payload = {}
+        for res_dict in results:
+            if isinstance(res_dict, dict):
+                final_call_record.update(res_dict)
+                update_payload.update(res_dict)
+
+        query = {"audio_filename": final_call_record["audio_filename"]}
+        update_op = {"$set": update_payload}
+
+        self.db_util.update_documents(
+            updates=[{"filter": query, "update": update_op}],
+            collection_name=config.MONGO_METADATA_COLLECTION
+        )
+        logger.info(f"Successfully updated metadata for {final_call_record['audio_filename']} with analysis.")
+
+        return final_call_record

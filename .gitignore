@@ -20,6 +20,7 @@ cc_env/
 # OS files
 .DS_Store
 Thumbs.db
+.python*
 
 # Logs
 *.log
