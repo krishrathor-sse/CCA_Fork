@@ -21,7 +21,7 @@ from app.core import config
 from app.src.logger import get_logger
 from app.src.services import AudioProcessingService
 from app.src.llm_service import LLMService
-from app.src.email_service import EmailService # <-- Import EmailService
+from app.src.email_service import EmailService, EmailServiceLocalSingleton # <-- Import EmailService
 
 # --- App Initialization ---
 app = FastAPI(debug=True)

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import os
 import shutil
@@ -16,7 +17,7 @@ from .mongodb_service import fetch_lead_and_sc_details
 from .Helper import Helper
 from .logger import get_logger
 from .s3_helper import S3Helper
-from .email_service import EmailService
+from .email_service import EmailService, EmailServiceLocalSingleton
 from app.core import config
 
 logger = get_logger(__name__)
@@ -66,6 +67,7 @@ class AudioProcessingService:
         self.helper = Helper()
         self.s3_helper = S3Helper()
         self.email_service = EmailService()
+        self.email_service_singleton = EmailServiceLocalSingleton()
 
     def split_audio_with_sequence(self, chunks_list):
         """Add sequence tracking to existing chunks"""
@@ -133,15 +135,30 @@ class AudioProcessingService:
             if lead_details:
                 customer_name = lead_details.get("customer_first_name")
                 sc_name = lead_details.get("sc_first_name")
-                logger.info(f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}")
+                lead_pincode = lead_details.get("pin_code", "")
+                logger.info(f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}, Pincode: {lead_pincode}")
             else:
                 logger.warning(f"No lead details found for lead_id: {lead_id}")
 
             # Pass the file path and filename down to the transcription stage.
-            transcription_result = await self._transcribe_audio(temp_file_path, original_filename)
-            if transcription_result.get("error"):
-                logger.error(f"Transcription failed for Call ID {call_id}. Aborting.")
-                return
+            if not os.path.exists('transcription_debug.json'):
+                transcription_result = await self._transcribe_audio(temp_file_path, original_filename)
+                if transcription_result.get("error"):
+                    logger.error(f"Transcription failed for Call ID {call_id}. Aborting.")
+                    return
+            else:
+                logger.info(f"Transcription data loading started from debug file for Call ID {call_id}")
+                with open(f"transcription_debug.json", "r") as transcription_file:
+                    current_time = datetime.now(ZoneInfo("UTC"))
+                    transcription_content = json.load(transcription_file)
+                    transcription_result = {
+                        "transcription": transcription_content,
+                        "audio_duration": 30.00,
+                        "audio_filename": "test_audio.mp3",
+                        "processed_at": current_time.strftime("%d/%m/%y %H:%M:%S"),
+                        "UTC_Timestamp": current_time.isoformat()
+                    }
+                logger.info(f"Loaded transcription result from debug file for Call ID {call_id}.")
 
             transcription_result['call_id'] = call_id
             transcription_result['lead_id'] = lead_id
@@ -152,7 +169,7 @@ class AudioProcessingService:
             transcription_result['Customer Name'] = customer_name
             transcription_result['SC'] = sc_name
 
-            analysis_result = await self._analyze_transcription(transcription_result)
+            analysis_result = await self._analyze_transcription(transcription_result, lead_pincode)
 
             query = {"call_id": call_id}
             self.db_util.upsert_document(
@@ -162,13 +179,23 @@ class AudioProcessingService:
             )
             logger.info(f"Successfully upserted full analysis for Call ID: {call_id}")
 
-            await self.email_service.send_analysis_complete_email(
-                recipient_email=uploader_email,
-                uploader_name=uploader_name,
-                call_id=call_id,
-                analysis_json=analysis_result,
-                call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
-            )
+            if os.getenv("DEBUG"):
+                await self.email_service_singleton.send_analysis_complete_email(
+                    recipient_email=uploader_email,
+                    uploader_name=uploader_name,
+                    call_id=call_id,
+                    analysis_json=analysis_result,
+                    call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
+                )
+            else:
+                await self.email_service.send_analysis_complete_email(
+                    recipient_email=uploader_email,
+                    uploader_name=uploader_name,
+                    call_id=call_id,
+                    analysis_json=analysis_result,
+                    call_details_url=f"{config.DASHBOARD_BASE_URL}/call/{call_id}"
+                )
+
         except Exception as e:
             logger.error(f"Error in full audio analysis pipeline for Call ID {call_id}: {e}", exc_info=True)
         finally:
@@ -229,18 +256,24 @@ class AudioProcessingService:
             config.TEMP_CHUNK_DIR.mkdir(exist_ok=True)
 
     @traceable(name="Transcription Analysis Stage")
-    async def _analyze_transcription(self, transcription_data: dict):
+    async def _analyze_transcription(self, transcription_data: dict, pincode: str = None):
         logger.info(f"Starting analysis for {transcription_data.get('audio_filename')}")
         transcript_text = self.helper.transition_to_conversation(transcription_data['transcription'])
 
-        persona_guidelines = self.helper.parse_questionnaire_yaml(config.PERSONA_QUESTIONNAIRE_FILE)
-        sop_points = self.helper.load_sop_scheduling_yaml(config.SOP_SCHEDULING_FILE)['points']
-        questionnaire = self.helper.parse_questionnaire_yaml(config.QUESTIONNAIRE_FILE)
+        ## Commenting out old YAML loading lines
+        # persona_guidelines = self.helper.parse_questionnaire_yaml(config.PERSONA_QUESTIONNAIRE_FILE)
+        # sop_points = self.helper.load_sop_scheduling_yaml(config.SOP_SCHEDULING_FILE)['points']
+        # questionnaire = self.helper.parse_questionnaire_yaml(config.QUESTIONNAIRE_FILE)
 
+        # tasks = [
+        #     self.llm_service.agent_persona_analyzer(transcript_text, persona_guidelines),
+        #     self.llm_service.agent_sop_adherence(transcript_text, sop_points),
+        #     self.llm_service.agent_lead_scoring(transcript_text, questionnaire)
+        # ]
         tasks = [
-            self.llm_service.agent_persona_analyzer(transcript_text, persona_guidelines),
-            self.llm_service.agent_sop_adherence(transcript_text, sop_points),
-            self.llm_service.agent_lead_scoring(transcript_text, questionnaire)
+            self.llm_service.agent_persona_analyzer(transcript_text),
+            self.llm_service.agent_sop_adherence(transcript_text),
+            self.llm_service.agent_lead_scoring(transcript_text, pincode)
         ]
         results = await asyncio.gather(*tasks)
 
