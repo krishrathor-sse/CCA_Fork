@@ -36,6 +36,12 @@ SOP_PDF_FILE = ROOT_DIR / _config_ini.get("FILE", "sop_pdf_file")
 QUESTIONNAIRE_FILE = ROOT_DIR / _config_ini.get("FILE", "questionans_file")
 PERSONA_QUESTIONNAIRE_FILE = ROOT_DIR / _config_ini.get("FILE", "persona_questionnaire_file")
 SOP_SCHEDULING_FILE = ROOT_DIR / _config_ini.get("FILE", "sop_scheduling_file")
+PINCODE_FILE = ROOT_DIR / _config_ini.get("FILE", "pincode_json_file")
+
+# The path to your dynamically-loaded rubrics
+LEAD_SCORING_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "lead_scoring")
+CX_PERSONA_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "customer_persona")
+PITCH_SOP_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "pitch_sop")
 
 # --- Model Settings ---
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")

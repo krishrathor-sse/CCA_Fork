@@ -43,7 +43,7 @@ class MongoDBService:
             lead_id (str): The lead ID to search for
 
         Returns:
-            Dict containing customer_first_name and sc_first_name, or None if not found
+            Dict containing customer_first_name, sc_first_name, pin_code, meeting_start_time, created_at, and lead_id
         """
         try:
             await self.connect()
@@ -59,17 +59,61 @@ class MongoDBService:
                 logger.warning(f"No lead found with lead_id: {lead_id}")
                 return None
 
-            # Step 2: Extract assigned_sc and customer.first_name
+            # Step 2: Extract lead data
             assigned_sc = lead_doc.get("assigned_sc")
             customer_first_name = lead_doc.get("customer", {}).get("first_name")
 
-            logger.info(f"Found lead: customer_name={customer_first_name}, assigned_sc={assigned_sc}")
+            # Extract pin code from site_address
+            pin_code = lead_doc.get("site_address", {}).get("pin_code")
+
+            # Extract meeting start time and created at
+            meeting_start_time = lead_doc.get("meeting_start_time")
+            created_at = lead_doc.get("createdAt")
+
+            # Convert timestamps to Python timestamps if they exist
+            from datetime import datetime
+            import pytz
+
+            meeting_timestamp = None
+            created_timestamp = None
+
+            if meeting_start_time:
+                try:
+                    # Parse ISO format and convert to timestamp
+                    dt = datetime.fromisoformat(meeting_start_time.replace('Z', '+00:00'))
+                    meeting_timestamp = dt.timestamp()
+                except Exception as e:
+                    logger.warning(f"Error parsing meeting_start_time {meeting_start_time}: {e}")
+
+            if created_at:
+                try:
+                    # Handle different timestamp formats
+                    if isinstance(created_at, str):
+                        if 'T' in created_at and created_at.endswith('Z'):
+                            # ISO format: 2025-10-25T13:28:09.802Z
+                            dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                        else:
+                            # Regular datetime string: 2025-10-10 05:18:47.385000
+                            dt = datetime.fromisoformat(created_at)
+                    else:
+                        # If it's already a datetime object
+                        dt = created_at
+
+                    created_timestamp = dt.timestamp()
+                except Exception as e:
+                    logger.warning(f"Error parsing createdAt {created_at}: {e}")
+
+            logger.info(
+                f"Found lead: customer_name={customer_first_name}, assigned_sc={assigned_sc}, pin_code={pin_code}")
 
             if not assigned_sc:
                 logger.warning(f"No assigned_sc found for lead_id: {lead_id}")
                 return {
                     "customer_first_name": customer_first_name,
                     "sc_first_name": None,
+                    "pin_code": pin_code,
+                    "meeting_start_time": meeting_timestamp,
+                    "created_at": created_timestamp,
                     "lead_id": lead_id
                 }
 
@@ -85,6 +129,9 @@ class MongoDBService:
                 return {
                     "customer_first_name": customer_first_name,
                     "sc_first_name": None,
+                    "pin_code": pin_code,
+                    "meeting_start_time": meeting_timestamp,
+                    "created_at": created_timestamp,
                     "lead_id": lead_id
                 }
 
@@ -96,6 +143,9 @@ class MongoDBService:
                 return {
                     "customer_first_name": customer_first_name,
                     "sc_first_name": None,
+                    "pin_code": pin_code,
+                    "meeting_start_time": meeting_timestamp,
+                    "created_at": created_timestamp,
                     "lead_id": lead_id
                 }
 
@@ -107,6 +157,9 @@ class MongoDBService:
             return {
                 "customer_first_name": customer_first_name,
                 "sc_first_name": sc_first_name,
+                "pin_code": pin_code,
+                "meeting_start_time": meeting_timestamp,
+                "created_at": created_timestamp,
                 "lead_id": lead_id
             }
 

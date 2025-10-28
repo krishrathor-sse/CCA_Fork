@@ -1,0 +1,89 @@
+# config/lead_scoring_rubric.yaml
+#
+# This file defines the editable business logic for lead scoring.
+# 'source' tells the AI where to look ('Transcript' or 'Metadata').
+# 'weight' (1.0 or 0.5) tells the AI the factor's importance.
+# 'definitions' contain the specific criteria for 'Hot', 'Moderate', and 'Cold'.
+
+scoring_factors:
+  - factor: "Purchase Timeline"
+    weight: 1.0
+    source: "Transcript"
+    definitions:
+      Hot: "within same month"
+      Moderate: "Upto 2 months"
+      Cold: "Dekhenge, Sochenge, > 3 months"
+
+  - factor: "Follow up Timeline"
+    weight: 0.5
+    source: "Transcript"
+    definitions:
+      Hot: "next follow up date < 3 days"
+      Moderate: "next follow up date 3-7 days"
+      Cold: "next follow up date > 7 days"
+
+  - factor: "Network Effect"
+    weight: 1.0
+    source: "Transcript"
+    definitions:
+      Hot: "Someone in friend/family has already installed plant from SSE"
+      Moderate: "Heard through social media/Has seen installed plants/Heard about solarsquare"
+      Cold: "No previous knowledge"
+
+  - factor: "Decision Maker availability"
+    weight: 0.5
+    source: "Transcript"
+    definitions:
+      Hot: "main decision maker is available OR i am the decision maker"
+      Moderate: "I will talk with my father/brother/wife..."
+      Cold: "Will think / will talk"
+
+  - factor: "Market Research"
+    weight: 0.5
+    source: "Transcript"
+    definitions:
+      Hot: "Has quotations already"
+      Moderate: "Heard about solar"
+      Cold: "No market research"
+
+  - factor: "Price/Discount"
+    weight: 1.0
+    source: "Transcript"
+    definitions:
+      Hot: "Cx spending lot of time on discount discussion OR CX is asking about finance options himself"
+      Cold: "Not discussing price/discount at all" # Note: CSV has this for Mod/Cold
+
+  - factor: "Lead creation to meeting done timeline"
+    weight: 1.0
+    source: "Metadata"
+    metadata_key: "Lead creation to meeting done timeline"
+    definitions:
+      Hot: "MD within 5-7 days"
+      Moderate: "MD within 10-12 days"
+      Cold: "MD > 15 days"
+
+  - factor: "Profession"
+    weight: 0.5
+    source: "Metadata"
+    metadata_key: "Profession"
+    definitions:
+      Hot: "Service class (Govt/Pvt both)"
+      Cold: "Local Businessman"
+
+  - factor: "Pincode (meeting to order Conversion %)"
+    weight: 1.0
+    source: "Metadata"
+    metadata_key: "Pincode (meeting to order Conversion %)"
+    definitions:
+      Hot: "High"
+      Moderate: "Mod"
+      Cold: "Low"
+
+  - factor: "Cx Age"
+    weight: 0.5
+    source: "Metadata"
+    metadata_key: "Cx Age"
+    definitions:
+      Hot: "35-55"
+      Moderate: "55-65"
+      Cold: "65+"

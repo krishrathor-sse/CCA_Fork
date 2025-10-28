@@ -1,0 +1,104 @@
+# config/pitch_sop_rubric.yaml
+#
+# This file defines the sales agent's pitch checklist in a nested format.
+# The top-level key is a dictionary where each key is a section name.
+
+sop_checklist_sections_old:
+  "Introduction":
+    - subsection: "Self Introduction"
+      helper_prompt: "Agent must greet and state their name and company (e.g., 'My name is... from Solar Square')."
+    - subsection: "Company Introduction"
+      helper_prompt: "Agent must build trust (e.g., 'Trusted by 20,000+ homes', '4.8 Google rating')."
+
+  "Rapport Building & Probing":
+    - subsection: "Know the customer"
+      helper_prompt: "Agent must build rapport (e.g., 'How are you?', ask about occupation, family, residence)."
+    - subsection: "Need Analysis"
+      helper_prompt: "Agent must ask about the customer's needs (e.g., 'current electricity bill', 'monthly usage', 'KW requirement')."
+    - subsection: "Customer Awareness & Journey"
+      helper_prompt: "Agent must check customer's research (e.g., 'Have you met any other company?', 'Already have a quotation?')."
+
+  "Agenda Setting":
+    - subsection: "Bill analysis , Roof type and Electricity bill details"
+      helper_prompt: "Agent must set agenda to check bill and roof (e.g., 'avg consumption', 'roof feasibility', 'name on bill')."
+    - subsection: "Why Solar Square"
+      helper_prompt: "Agent must set agenda to discuss the company's solution (e.g., 'Panel', 'Structure', 'AMC / Good Zero')."
+
+  "Bill Analysis":
+    - subsection: "Checking current Bill and future requirement"
+      helper_prompt: "Agent must analyze current bill and ask about future needs (e.g., 'plan for EV?', 'any appliance addition?')."
+
+  "How does solar work?":
+    - subsection: "Working of Solar plant"
+      helper_prompt: "Agent must explain the types of systems (e.g., 'Ongrid system', 'off grid', 'Hybrid')."
+    - subsection: "Calculation of post solar plant installation"
+      helper_prompt: "Agent must explain the savings mechanism (e.g., 'Import & Export', 'net meter working', 'electricity savings')."
+
+  "Why SolarSquare?":
+    - subsection: "Smart Choice"
+      helper_prompt: "Agent must explain benefits (e.g., 'Long-term savings', 'Protection from rising power costs')."
+    - subsection: "Engineering Failures"
+      helper_prompt: "Agent must explain risks of poor installation (e.g., 'Unskilled labors', 'poor design', 'poor wiring')."
+    - subsection: "Fake Promises"
+      helper_prompt: "Agent must warn against fake competitor promises (e.g., 'over committement', 'fake warranties')."
+
+  "GoodZero™ Savings Guarantee & Exclusions":
+    - subsection: "5 years annual mantainance"
+      helper_prompt: "Agent must explain the 5-year AMC (e.g., '45 visits', 'live monitoring', 'zero cost of repair')."
+    - subsection: "Savings guarantee"
+      helper_prompt: "Agent must explain the savings guarantee (e.g., 'Payback 8 Rs/unit', 'bijli bani kam paise denge hum')."
+    - subsection: "Savings guarantee exclusion"
+      helper_prompt: "Agent must explain exclusions (e.g., 'deemed loss', 'grid downtime', 'power outage')."
+    - subsection: "20% Power boost"
+      helper_prompt: "Agent must mention the 20% power boost (e.g., '20% more electricity', 'SSE Blue comparison')."
+    - subsection: "Zero repair and replacement"
+      helper_prompt: "Agent must mention the zero-cost replacement policy (e.g., 'No questions asked policy', 'free replacement')."
+
+  "Pricing, closure, followup":
+    - subsection: "Price disclosure, discounts if applicable"
+      helper_prompt: "Agent must discuss the final price (e.g., 'Plant price', 'Margin', 'Inverter placement')."
+    - subsection: "Return on Investment"
+      helper_prompt: "Agent must explain the ROI (e.g., 'Payback within 4–5 year', '20+ years of free power')."
+    - subsection: "Direct & EMI modes of payment"
+      helper_prompt: "Agent must explain payment modes (e.g., 'PSU loan', 'Creditfare', 'Ecofy', 'no cost EMI', payment stages)."
+    - subsection: "Documentation process"
+      helper_prompt: "Agent must list required documents (e.g., 'Aadhar, pan, cancelled cheque')."
+
+sop_checklist_sections:
+  "Introduction":
+    - sop_point: "Agent must greet the customer and state their name and company (e.g., 'My name is... from Solar Square')."
+    - sop_point: "Agent must build trust and introduce the company (e.g., 'Trusted by 20,000+ homes', '4.8 Google rating')."
+
+  "Rapport Building & Probing":
+    - sop_point: "Agent must build rapport (e.g., 'How are you?', ask about occupation, family, residence)."
+    - sop_point: "Agent must perform Need Analysis (e.g., 'current electricity bill', 'monthly usage', 'KW requirement')."
+    - sop_point: "Agent must check Customer's Awareness & Journey (e.g., 'Have you met any other company?', 'Already have a quotation?')."
+
+  "Agenda Setting":
+    - sop_point: "Agent must set agenda to check bill, roof type, and electricity bill details."
+    - sop_point: "Agent must set agenda to discuss the company's solution ('Why Solar Square')."
+
+  "Bill Analysis":
+    - sop_point: "Agent must analyze the current bill and ask about future requirements (e.g., 'plan for EV?', 'any appliance addition?')."
+
+  "How does solar work?":
+    - sop_point: "Agent must explain the types of systems (e.g., 'Ongrid system', 'off grid', 'Hybrid')."
+    - sop_point: "Agent must explain the post-installation savings calculation (e.g., 'Import & Export', 'net meter working')."
+
+  "Why SolarSquare?":
+    - sop_point: "Agent must explain the 'Smart Choice' benefits (e.g., 'Long-term savings', 'Protection from rising power costs')."
+    - sop_point: "Agent must explain the 'Engineering Failures' risks of poor installation (e.g., 'Unskilled labors', 'poor design')."
+    - sop_point: "Agent must warn against 'Fake Promises' from competitors (e.g., 'over committement', 'fake warranties')."
+
+  "GoodZero™ Savings Guarantee & Exclusions":
+    - sop_point: "Agent must explain the 5-year annual maintenance (e.g., '45 visits', 'live monitoring', 'zero cost of repair')."
+    - sop_point: "Agent must explain the 'Savings guarantee' (e.g., 'Payback 8 Rs/unit', 'bijli bani kam paise denge hum')."
+    - sop_point: "Agent must explain the 'Savings guarantee exclusions' (e.g., 'deemed loss', 'grid downtime', 'power outage')."
+    - sop_point: "Agent must mention the '20% Power boost'."
+    - sop_point: "Agent must mention the 'Zero repair and replacement' policy."
+
+  "Pricing, closure, followup":
+    - sop_point: "Agent must disclose the price and any applicable discounts."
+    - sop_point: "Agent must explain the Return on Investment (ROI) (e.g., 'Payback within 4–5 years')."
+    - sop_point: "Agent must explain Direct & EMI modes of payment (e.g., 'PSU loan', 'no cost EMI', payment stages)."
+    - sop_point: "Agent must explain the documentation process (e.g., 'Aadhar, pan, cancelled cheque')."

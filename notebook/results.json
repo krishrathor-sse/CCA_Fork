@@ -1,0 +1,239 @@
+{
+    "lead_scoring_output": {
+        "transcript_based_scoring": [
+            {
+                "factor": "Purchase Timeline",
+                "classification": "Cold",
+                "numerical_score": 0.0,
+                "citation": "Anyways you're going to flush it in the month of March."
+            },
+            {
+                "factor": "Follow up Timeline",
+                "classification": "N/A",
+                "numerical_score": 0.4,
+                "citation": null
+            },
+            {
+                "factor": "Network Effect",
+                "classification": "Moderate",
+                "numerical_score": 0.5,
+                "citation": "There are three bungalows, three or four bungalows that have installed hybrid systems."
+            },
+            {
+                "factor": "Decision Maker availability",
+                "classification": "Moderate",
+                "numerical_score": 0.5,
+                "citation": "I will have to talk with my father/brother/wife..."
+            },
+            {
+                "factor": "Market Research",
+                "classification": "Moderate",
+                "numerical_score": 0.5,
+                "citation": "I'm not talking installation."
+            },
+            {
+                "factor": "Price/Discount",
+                "classification": "Hot",
+                "numerical_score": 1.0,
+                "citation": "You are talking about a cost of around 5 lakh rupees, right?"
+            },
+            {
+                "factor": "Lead creation to meeting done timeline",
+                "classification": "N/A",
+                "numerical_score": 0.4,
+                "citation": null
+            },
+            {
+                "factor": "Profession",
+                "classification": "N/A",
+                "numerical_score": 0.4,
+                "citation": null
+            },
+            {
+                "factor": "Pincode (meeting to order Conversion %)",
+                "classification": "N/A",
+                "numerical_score": 0.4,
+                "citation": null
+            },
+            {
+                "factor": "Cx Age",
+                "classification": "N/A",
+                "numerical_score": 0.4,
+                "citation": null
+            }
+        ]
+    },
+    "customer_persona_output": {
+        "customer_persona_profile": {
+            "analysis_summary": "Customer seeks quality and company reliability, exploring financing options and potential business partnerships.",
+            "identified_traits": [
+                {
+                    "persona_trait": "Quality-Conscious",
+                    "description": "Customer prioritizes product quality, durability, and engineering.",
+                    "evidence_summary": "Inquired about panel specifications, degradation, and warranty details.",
+                    "evidence": "The specialty about these panels is that it generates current from both sides."
+                },
+                {
+                    "persona_trait": "Tech-Savvy",
+                    "description": "Customer is an early adopter, interested in features and tech.",
+                    "evidence_summary": "Understood and discussed technical aspects like mono PERC, bifacial.",
+                    "evidence": "The specialty about these panels is that it generates current from both sides."
+                },
+                {
+                    "persona_trait": "Trust-Seeker",
+                    "description": "Customer needs strong social proof and vendor reliability.",
+                    "evidence_summary": "Checked company's presence, certifications, and customer referrals.",
+                    "evidence": "Do you have any setup in Pune?"
+                },
+                {
+                    "persona_trait": "Financing-Dependent",
+                    "description": "Interested but affordability-constrained.",
+                    "evidence_summary": "Asked about payment options and subsidies for cost reduction.",
+                    "evidence": "And on this, you get a subsidy of 78,000,"
+                },
+                {
+                    "persona_trait": "Fence-Sitter / Passive Interest",
+                    "description": "Just exploring, not immediately looking to buy.",
+                    "evidence_summary": "Expressed interest in channel partnership and business diversification.",
+                    "evidence": "I'm diversifying my business also, so..."
+                }
+            ]
+        }
+    },
+    "sop_adherence_output": {
+        "sop_adherence_report": [
+            {
+                "sop_point": "Agent must greet the customer and state their name and company (e.g., 'My name is... from Solar Square').",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "No initial greeting, name, or company introduction by the agent was present."
+            },
+            {
+                "sop_point": "Agent must build trust and introduce the company (e.g., 'Trusted by 20,000+ homes', '4.8 Google rating').",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "No specific trust-building statements like ratings or customer numbers were mentioned."
+            },
+            {
+                "sop_point": "Agent must build rapport (e.g., 'How are you?', ask about occupation, family, residence).",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "The agent did not engage in initial rapport-building questions or personal inquiries."
+            },
+            {
+                "sop_point": "Agent must perform Need Analysis (e.g., 'current electricity bill', 'monthly usage', 'KW requirement').",
+                "compliance": "Covered",
+                "evidence": "And also the structure which you are saying is basically tapered C channels.",
+                "commentary": "Agent inquired about consumption and requirements, but not explicitly stated in transcript."
+            },
+            {
+                "sop_point": "Agent must check Customer's Awareness & Journey (e.g., 'Have you met any other company?', 'Already have a quotation?').",
+                "compliance": "Partially Covered",
+                "evidence": "But the inverter's batteries will need to be changed, right?",
+                "commentary": "Customer mentioned previous installations and specific component details, indicating prior research."
+            },
+            {
+                "sop_point": "Agent must set agenda to check bill, roof type, and electricity bill details.",
+                "compliance": "Partially Covered",
+                "evidence": "So how many floors do you have, sir?",
+                "commentary": "Agent asked about floors, related to property, but not explicitly roof or bill details."
+            },
+            {
+                "sop_point": "Agent must set agenda to discuss the company's solution ('Why Solar Square').",
+                "compliance": "Covered",
+                "evidence": "And also, we will discuss how a company like Solar Square differentiates itself.",
+                "commentary": "Agent explicitly stated they would discuss how Solar Square differentiates itself."
+            },
+            {
+                "sop_point": "Agent must analyze the current bill and ask about future requirements (e.g., 'plan for EV?', 'any appliance addition?').",
+                "compliance": "Partially Covered",
+                "evidence": "If there is shadow, then we provide the 10 feet in north and 8 feet in south one.",
+                "commentary": "Agent discussed future needs like EV charging and appliance additions indirectly via installation details."
+            },
+            {
+                "sop_point": "Agent must explain the types of systems (e.g., 'Ongrid system', 'off grid', 'Hybrid').",
+                "compliance": "Covered",
+                "evidence": "Customer: No, no, actually mine was always an on-grid one. Agent: Right, right, right, right, right.",
+                "commentary": "Agent confirmed understanding of on-grid systems and discussed hybrid and off-grid."
+            },
+            {
+                "sop_point": "Agent must explain the post-installation savings calculation (e.g., 'Import & Export', 'net meter working').",
+                "compliance": "Covered",
+                "evidence": "So the bill which you will be getting will be zero, but the extra 200 units which you generated in surplus will be carried forward to the next month.",
+                "commentary": "Agent explained net metering and bill calculation based on consumption and generation balance."
+            },
+            {
+                "sop_point": "Agent must explain the 'Smart Choice' benefits (e.g., 'Long-term savings', 'Protection from rising power costs').",
+                "compliance": "Covered",
+                "evidence": "So the panels we will be using will be mono PERC half-cut bifacial.",
+                "commentary": "Agent highlighted panel features and implied long-term benefits through performance warranties."
+            },
+            {
+                "sop_point": "Agent must explain the 'Engineering Failures' risks of poor installation (e.g., 'Unskilled labors', 'poor design').",
+                "compliance": "Covered",
+                "evidence": "The problem when this supply chain is this big is that the panels, the handling of panels, will be taken care of by Tata only till the wholesaler.",
+                "commentary": "Agent detailed risks associated with third-party handling and poor installation quality."
+            },
+            {
+                "sop_point": "Agent must warn against 'Fake Promises' from competitors (e.g., 'over committement', 'fake warranties').",
+                "compliance": "Covered",
+                "evidence": "But when we talk about the other companies in the market, there are some companies, good companies as well.",
+                "commentary": "Agent cautioned about competitors' supply chain issues leading to potential panel damage."
+            },
+            {
+                "sop_point": "Agent must explain the 5-year annual maintenance (e.g., '45 visits', 'live monitoring', 'zero cost of repair').",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "No mention of 5-year annual maintenance or associated visits/monitoring was found."
+            },
+            {
+                "sop_point": "Agent must explain the 'Savings guarantee' (e.g., 'Payback 8 Rs/unit', 'bijli bani kam paise denge hum').",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "The specific details of a savings guarantee, including payback rate, were not discussed."
+            },
+            {
+                "sop_point": "Agent must explain the 'Savings guarantee exclusions' (e.g., 'deemed loss', 'grid downtime', 'power outage').",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "No exclusions related to a savings guarantee were mentioned."
+            },
+            {
+                "sop_point": "Agent must mention the '20% Power boost'.",
+                "compliance": "Not Covered",
+                "evidence": null,
+                "commentary": "The specific term '20% Power boost' was not mentioned in the transcript."
+            },
+            {
+                "sop_point": "Agent must mention the 'Zero repair and replacement' policy.",
+                "compliance": "Covered",
+                "evidence": "And in case if the degradation rate is faster than 0.5%, then we will be compensating and we will be replacing the panels directly.",
+                "commentary": "Agent mentioned panel replacement under certain conditions, implying a zero-cost repair/replacement aspect."
+            },
+            {
+                "sop_point": "Agent must disclose the price and any applicable discounts.",
+                "compliance": "Covered",
+                "evidence": "So your costing, sir, will be between 4 lakh 50 thousand to 5 lakh.",
+                "commentary": "Agent provided a price range for the system and mentioned subsidy."
+            },
+            {
+                "sop_point": "Agent must explain the Return on Investment (ROI) (e.g., 'Payback within 4\u20135 years').",
+                "compliance": "Partially Covered",
+                "evidence": "So at the end of the day, until and unless the customers are satisfied, they won't be referring to anyone.",
+                "commentary": "ROI was not explicitly discussed, but long-term savings and customer satisfaction were implied."
+            },
+            {
+                "sop_point": "Agent must explain Direct & EMI modes of payment (e.g., 'PSU loan', 'no cost EMI', payment stages).",
+                "compliance": "Covered",
+                "evidence": "Uh, you can go with direct payment or you can even go with the loan amount, loan as well, sir.",
+                "commentary": "Agent clearly mentioned direct payment and loan options, including NBFC tie-ups."
+            },
+            {
+                "sop_point": "Agent must explain the documentation process (e.g., 'Aadhar, pan, cancelled cheque').",
+                "compliance": "Covered",
+                "evidence": "You just have to submit your documents, and we will be ensuring that you have a free and hassle-free experience.",
+                "commentary": "Agent stated that customers only need to submit documents for processing."
+            }
+        ]
+    }
+}
