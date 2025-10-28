@@ -116,6 +116,36 @@ class MongoDBService:
         finally:
             await self.disconnect()
 
+    async def fetch_lead_details(self, lead_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetch lead details by lead_id
+
+        Args:
+            lead_id (str): The lead ID to search for
+
+        Returns:
+            Lead document as a dictionary or None if not found
+        """
+        try:
+            await self.connect()
+            cms_db = self.client["cmsDb-solarsquare_prod_v1"]
+            lead_collection = cms_db["lead"]
+
+            logger.info(f"Fetching lead details for lead_id: {lead_id}")
+            lead_doc = await lead_collection.find_one({"lead_id": lead_id})
+
+            if not lead_doc:
+                logger.warning(f"No lead found with lead_id: {lead_id}")
+                return None
+
+            return lead_doc
+
+        except Exception as e:
+            logger.error(f"Error fetching lead details for lead_id {lead_id}: {e}", exc_info=True)
+            return None
+        finally:
+            await self.disconnect()
+
 
 # Standalone function for easy usage
 async def fetch_lead_and_sc_details(lead_id: str) -> Optional[Dict[str, Any]]:
@@ -129,4 +159,7 @@ async def fetch_lead_and_sc_details(lead_id: str) -> Optional[Dict[str, Any]]:
         Dict containing customer_first_name, sc_first_name, and lead_id or None if error
     """
     mongodb_service = MongoDBService()
+    
     return await mongodb_service.get_lead_and_assigned_sc_details(lead_id)
+
+
