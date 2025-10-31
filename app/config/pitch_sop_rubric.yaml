@@ -1,0 +1,89 @@
+Introduction:
+  section_weightage: 0.5
+  sub_sections:
+    - sub_section: "Self Introduction"
+      sub_section_weight: 0.75
+    - sub_section: "Company Introduction"
+      sub_section_weight: 1.0
+
+"Rapport Building &  Probing": # Note: This section name has two spaces
+  section_weightage: 0.75
+  sub_sections:
+    - sub_section: "Know the customer"
+      sub_section_weight: 0.75
+    - sub_section: "Need Analysis"
+      sub_section_weight: 1.0
+    - sub_section: "Customer Awareness & Journey"
+      sub_section_weight: 1.0
+
+"How does solar work? ": # Note: This section name has a trailing space
+  section_weightage: 1.0
+  sub_sections:
+    - sub_section: "Working of Solar plant"
+      sub_section_weight: 1.0
+    - sub_section: "Calculation of post solar plant installation"
+      sub_section_weight: 1.0
+
+"Why SolarSquare? ": # Note: This section name has a trailing space
+  section_weightage: 1.25
+  sub_sections:
+    - sub_section: "Smart Choice"
+      sub_section_weight: 1.0
+    - sub_section: "USPs and benefits of Solarsquare"
+      sub_section_weight: 1.0
+    - sub_section: "Solar Panels/Modules"
+      sub_section_weight: 1.0
+    - sub_section: "Solar Inverter"
+      sub_section_weight: 1.0
+    - sub_section: "Solar Structure"
+      sub_section_weight: 1.0
+    - sub_section: "Solar wiring/cabling"
+      sub_section_weight: 1.0
+
+"Market comparison":
+  section_weightage: 0.75
+  sub_sections:
+    - sub_section: "Local quote comparison"
+      sub_section_weight: 0.75
+    - sub_section: "Local Plant setup"
+      sub_section_weight: 1.0
+    - sub_section: "Logistics and AMC"
+      sub_section_weight: 1.0
+
+"Warning Against Common Industry mistake":
+  section_weightage: 0.75
+  sub_sections:
+    - sub_section: "Reliability on vendors"
+      sub_section_weight: 1.0
+    - sub_section: "Poor quality panels"
+      sub_section_weight: 1.0
+    - sub_section: "Engineering Failures"
+      sub_section_weight: 1.0
+    - sub_section: "Fake Promises"
+      sub_section_weight: 1.0
+
+"GoodZero™ Savings Guarantee & Exclusions":
+  section_weightage: 1.25
+  sub_sections:
+    - sub_section: "5 years annual mantainance"
+      sub_section_weight: 1.0
+    - sub_section: "Savings guarantee"
+      sub_section_weight: 1.0
+    - sub_section: "Savings guarantee exclusion"
+      sub_section_weight: 0.75
+    - sub_section: "20% Power boost"
+      sub_section_weight: 0.75
+    - sub_section: "Zero repair and replacement"
+      sub_section_weight: 1.0
+
+"Pricing, closure, followup": # Note: This section name has a comma
+  section_weightage: 1.25
+  sub_sections:
+    - sub_section: "Price disclosure, discounts if applicable"
+      sub_section_weight: 1.0
+    - sub_section: "Return on Investment"
+      sub_section_weight: 1.0
+    - sub_section: "Direct & EMI modes of payment"
+      sub_section_weight: 1.0
+    - sub_section: "Documentation process"
+      sub_section_weight: 1.0

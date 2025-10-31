@@ -5,13 +5,17 @@ import yaml
 import librosa
 import numpy as np
 import soundfile as sf
-from moviepy.editor import VideoFileClip
+try:
+    from moviepy import VideoFileClip
+except ImportError:
+    from moviepy.editor import VideoFileClip
 from pypdf import PdfReader
 from typing import List, Dict
 from json_repair import repair_json
 
 from app.core import config
 from .logger import get_logger
+from .mongodb_service import MongoDBService
 
 logger = get_logger(__name__)
 
@@ -186,3 +190,29 @@ class Helper:
                     conversation += f"\n{speaker}:\n"
                 conversation += f" - {transcript_text}\n"
         return conversation.strip()
+    
+    def pin_code_mapping(self,lead_id):
+
+        """Maps pin code to lead temperature based on meeting to order conversion rate."""
+        mongo_service = MongoDBService()
+        lead =  mongo_service.fetch_lead_details(lead_id)
+        
+        if lead and "site_address" in lead and "pin_code" in lead["site_address"]:
+            pin_code = lead["site_address"]["pin_code"]
+            df=pd.read_excel("Customer Call Center Dataset/new_json/PinCodeOrderConversion.xlsx")
+            df=df.dropna(subset=['Meeting to Order Conversion'])
+            df['Pincode'] = df['Pincode'].astype(str).str.split('.').str[0]
+            pincodes = df['Pincode'].astype(str).tolist()
+            if pin_code in pincodes:
+                #get meeting to order conversion rate
+                meeting_to_order_conversion = df.loc[df['Pincode'] == pin_code, 'Meeting to Order Conversion'].values[0]
+                if meeting_to_order_conversion > 0.0 and meeting_to_order_conversion <= 0.10:
+                    return "cold"
+                elif meeting_to_order_conversion > 0.10 and meeting_to_order_conversion <= 0.25:
+                    return "warm"
+                elif meeting_to_order_conversion > 0.25:
+                    return "hot"
+            else:
+                print("No valid conversion rate found.")
+                return "cold"
+        return "cold"
