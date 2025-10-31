@@ -134,7 +134,7 @@ async def full_audio_analysis(
     lead_id: str = Form(..., description="The unique ID of the lead."),
     uploader_email: str = Form(..., description="Email address to send the final report to."),
     uploader_name: str = Form(..., description="Name of the person uploading the file."),
-     sales_channel: str = Form(..., description="Sales channel - must be either 'IS' or 'FS'."),
+    sales_channel: str = Form(..., description="Sales channel - must be either 'IS' or 'FS'."),
     audio_service: AudioProcessingService = Depends(get_audio_service),
     
 ):
