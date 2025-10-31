@@ -1,0 +1,42 @@
+# config/agent_coaching_rubric.yaml
+#
+# This file defines the fixed list of soft-skill topics to track.
+# The LLM will scan the transcript for *all* instances of these behaviors.
+
+# --- 1. Positive Behaviors (Strengths) ---
+# These are positive actions you want to reinforce.
+strength_topics:
+  - topic: "Excellent Rapport Building"
+    description: "Agent successfully built a personal connection, used empathy, or acknowledged the customer's personal cues (like a referral or personal story)."
+  - topic: "Effective Questioning"
+    description: "Agent asked insightful, open-ended questions (not just yes/no) that uncovered a key customer need or motivation."
+  - topic: "Clear Explanation"
+    description: "Agent took a complex topic (like net-metering, ROI, or GoodZero) and explained it in simple, easy-to-understand terms."
+  - topic: "Strong Objection Handling"
+    description: "Agent successfully and calmly responded to a customer's objection (about price, trust, timeline, etc.) with a good counter-point."
+  - topic: "Active Listening"
+    description: "Agent proved they were listening by summarizing the customer's point (e.g., 'So, what I'm hearing is...') or acknowledging a stated need."
+  - topic: "Confident Call Control"
+    description: "Agent confidently guided the conversation, set a clear agenda, or brought the discussion back on track politely."
+  - topic: "Effective Call to Action"
+    description: "Agent set a clear, firm, and specific next step at the end of the call (e.g., 'I will send this to you by 5 PM, and I will call you tomorrow at 3 PM')."
+
+# --- 2. Negative Behaviors (Flags) ---
+# These are coaching opportunities you want to flag.
+flag_topics:
+  - topic: "Jargon Overload"
+    description: "Agent used technical terms (e.g., 'monocrystalline PERC', 'inverter efficiency', 'LCOE') without explaining the customer benefit."
+  - topic: "Talking Over Lead"
+    description: "Agent interrupted the customer while they were speaking."
+  - topic: "Unanswered Customer Question"
+    description: "Customer asked a direct question that the agent ignored, missed, or steamrolled past without a clear answer."
+  - topic: "Poor Listening"
+    description: "Agent asked for information the customer had *already* provided earlier in the call."
+  - topic: "Missed Rapport Opportunity"
+    description: "Customer offered a personal cue, referral, or positive signal, and the agent ignored it with a scripted reply."
+  - topic: "Rushed Pacing"
+    description: "Agent spoke noticeably too fast, sounding rushed, impatient, or making it hard for the customer to follow."
+  - topic: "Low Empathy"
+    description: "Customer expressed frustration, confusion, or a strong concern, and the agent responded with a generic script instead of acknowledging the feeling."
+  - topic: "Overly Technical"
+    description: "Agent threw too much technical data at the customer at once, likely overwhelming them instead of helping them."

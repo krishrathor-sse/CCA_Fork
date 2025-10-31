@@ -104,3 +104,33 @@ class MongoUtil:
             logger.error(f"Failed to upsert document in '{collection.name}': {e}", exc_info=True)
             raise
 
+    def find_all_documents(self, collection_name: Optional[str] = None, query: Optional[Dict] = None):
+        """
+        Finds all documents in a collection that match the query.
+        If no query is provided, returns all documents.
+        """
+        collection = self._get_collection(collection_name)
+        try:
+            query = query or {}
+            documents = list(collection.find(query))
+            logger.info(f"Found {len(documents)} documents in '{collection.name}'")
+            return documents
+        except Exception as e:
+            logger.error(f"Failed to find documents in '{collection.name}': {e}", exc_info=True)
+            raise
+
+    def find_one_document(self, query: Dict, collection_name: Optional[str] = None):
+        """
+        Finds a single document that matches the query.
+        """
+        collection = self._get_collection(collection_name)
+        try:
+            document = collection.find_one(query)
+            if document:
+                logger.info(f"Found document in '{collection.name}' matching query: {query}")
+            else:
+                logger.info(f"No document found in '{collection.name}' matching query: {query}")
+            return document
+        except Exception as e:
+            logger.error(f"Failed to find document in '{collection.name}': {e}", exc_info=True)
+            raise

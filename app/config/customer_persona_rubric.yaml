@@ -1,75 +1,28 @@
 # config/customer_persona_rubric.yaml
 #
-# This file defines the different customer personas for classification.
-# The LLM will use this as its "rulebook" to find the best match.
+# This file defines the customer personas based *strictly* on the
+# "Cx Persona.csv" file provided.
 
-persona_definitions:
-  - persona: "Budget-Conscious"
-    description: "Customer focused mainly on upfront cost and ROI."
-    primary_trigger: "Low cost / quick payback / subsidy"
-    conversion_barrier: "High upfront price perception"
-    sample_keywords: "price zyada hai; EMI hai kya; kitne saal mein recover hoga; dusre vendor kam rate de rahe the; budget"
-    emotional_tone: "Rational / cautious"
+persona_categories:
+  - category: "Value Seekers"
+    personas:
+      - persona_trait: "Value for Money"
+        sample_keywords: "worth the price, acha lag raha hai but thoda costly, quality achi ho to price chalega, compare kar raha hoon options, ROI kitna hai, subsidy ke baad kitna bachega"
+      - persona_trait: "Financing Options Seeker"
+        sample_keywords: "EMI hai kya, loan milta hai kya, down payment kitna lagega, monthly kitna dena padega, bank tie-up hai kya, interest rate kitna hai"
+      - persona_trait: "Pricing Conscious / Cost Comparison Prone"
+        sample_keywords: "dusre vendor kam rate de raha hai, aapka quote zyada hai, discount milega kya, rate kam karo, best price kya doge, quotation match kar do"
 
-  - persona: "Quality-Conscious"
-    description: "Customer prioritizes product quality, durability, and engineering."
-    primary_trigger: "Long-term reliability / premium build"
-    conversion_barrier: "Sees quality as proxy for trust"
-    sample_keywords: "best quality; durable; warranty kitna hai; IIT engineers; cyclone-proof; leak-proof; rust-proof"
-    emotional_tone: "Confident / informed"
+  - category: "Assurance Seekers"
+    personas:
+      - persona_trait: "Low Trust in Solar (Category Skeptic)"
+        sample_keywords: "log bolte hain solar kaam nahi karta, generation kam hota hai, maintenance mushkil hai kya, barish mein kaam karta hai kya, after sales service kaisi hai, guarantee kya hai"
+      - persona_trait: "Low Trust in SolarSquare (Vendor Skeptic)"
+        sample_keywords: "company reliable hai kya, aap kitne saal se ho, service centre kaha hai, online reviews ache hain kya, maine dusre vendor se bhi baat ki, fraud to nahi hai"
 
-  - persona: "Environment-Conscious"
-    description: "Customer motivated by sustainability and purpose."
-    primary_trigger: "Environmental benefit / social impact"
-    conversion_barrier: "Needs rational + emotional validation"
-    sample_keywords: "save environment; carbon footprint; for my kids; solar is the future; green energy; planet"
-    emotional_tone: "Idealistic / inspired"
-
-  - persona: "Tech-Savvy"
-    description: "Customer is an early adopter, interested in features and tech."
-    primary_trigger: "Latest technology / remote monitoring / app features"
-    conversion_barrier: "Fear of unproven tech / complexity"
-    sample_keywords: "latest panels; new technology; app se control hota hai; remote monitoring; inverter efficiency"
-    emotional_tone: "Curious / detailed"
-
-  - persona: "Trust-Seeker"
-    description: "Customer needs strong social proof and vendor reliability."
-    primary_trigger: "High Google rating / # of installations / testimonials"
-    conversion_barrier: "Distrust of solar / past bad experience"
-    sample_keywords: "service kaisa hai; aapka rating; kitne installation kiye hain; customer reviews; IIT Bombay"
-    emotional_tone: "Anxious / skeptical"
-
-  - persona: "Low Trust in Solar"
-    description: "Skeptical about the technology itself."
-    primary_trigger: "Guarantees / performance proof"
-    conversion_barrier: "Heard negative stories / technical doubts"
-    sample_keywords: "baarish mein chalta hai kya; maintenance problem; service milta hai kya; does it work; guarantee"
-    emotional_tone: "Defensive / doubtful"
-
-  - persona: "Low Trust in Company"
-    description: "Skeptical about vendor credibility or service reliability."
-    primary_trigger: "Brand trust / transparency / reviews"
-    conversion_barrier: "Fear of fraud or poor service"
-    sample_keywords: "aap kitne saal se ho; company reliable hai kya; maine dusre vendor se bhi baat ki; online review; service centre kaha hai; fraud"
-    emotional_tone: "Skeptical / probing"
-
-  - persona: "Financing-Dependent"
-    description: "Interested but affordability-constrained."
-    primary_trigger: "Availability of EMI / low upfront cost"
-    conversion_barrier: "Complex financing process / high down payment"
-    sample_keywords: "loan milta hai kya; finance available hai kya; down payment kitna hai; EMI kitni lagegi; monthly installment; bank tie-up"
-    emotional_tone: "Hopeful / constrained"
-
-  - persona: "Fence-Sitter / Passive Interest"
-    description: "Just exploring, not immediately looking to buy."
-    primary_trigger: "Information curiosity / social learning"
-    conversion_barrier: "Lack of urgency or ownership"
-    sample_keywords: "bas information le raha tha; abhi nahi; future mein karenge; just checking; time nahi hai"
-    emotional_tone: "Neutral / disengaged"
-
-  - persona: "Decision-Deferred Buyer"
-    description: "Needs family or group approval before deciding."
-    primary_trigger: "Consensus building / family agreement"
-    conversion_barrier: "Dependence on others’ approval"
-    sample_keywords: "ghar wale decide karenge; committee ka decision hai; spouse se poochna hai; parents decide karte hain; society decision"
-    emotional_tone: "Polite / dependent"
+  - category: "Intent Stage Buyers"
+    personas:
+      - persona_trait: "Fence Sitter"
+        sample_keywords: "bas information le raha tha, abhi decide nahi kiya, future mein karenge, soch raha hoon, time lagega, not urgent"
+      - persona_trait: "Decision Deferred Buyer"
+        sample_keywords: "ghar wale decide karenge, committee ka decision hai, spouse se baat karni hai, parents final karenge, society decision"
