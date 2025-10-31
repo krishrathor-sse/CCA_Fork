@@ -1,5 +1,7 @@
 import os
 from typing import Optional, Dict, Any
+from datetime import datetime
+
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
 from .logger import get_logger
@@ -43,7 +45,8 @@ class MongoDBService:
             lead_id (str): The lead ID to search for
 
         Returns:
-            Dict containing customer_first_name, sc_first_name, pin_code, meeting_start_time, created_at, and lead_id
+            Dict containing customer_first_name, sc_first_name, pin_code, meeting_start_time,
+            created_at, lead_id, processed_at, and UTC_Timestamp
         """
         try:
             await self.connect()
@@ -70,20 +73,21 @@ class MongoDBService:
             meeting_start_time = lead_doc.get("meeting_start_time")
             created_at = lead_doc.get("createdAt")
 
-            # Convert timestamps to Python timestamps if they exist
-            from datetime import datetime
-            import pytz
+            # Process meeting timestamp for processed_at and UTC_Timestamp
+            meeting_timestamp, utc_timestamp = self._process_meeting_timestamp(meeting_start_time)
 
-            meeting_timestamp = None
+            # If processing failed, use current time as fallback
+            if not meeting_timestamp or not utc_timestamp:
+                from datetime import datetime
+                from zoneinfo import ZoneInfo
+
+                current_time = datetime.now(ZoneInfo("UTC"))
+                meeting_timestamp = current_time.strftime("%d/%m/%y %H:%M:%S")
+                utc_timestamp = meeting_timestamp.isoformat()
+                logger.info(f"Using current time as fallback for timestamps")
+
+            # Convert timestamps to Python timestamps if they exist (existing logic)
             created_timestamp = None
-
-            if meeting_start_time:
-                try:
-                    # Parse ISO format and convert to timestamp
-                    dt = datetime.fromisoformat(meeting_start_time.replace('Z', '+00:00'))
-                    meeting_timestamp = dt.timestamp()
-                except Exception as e:
-                    logger.warning(f"Error parsing meeting_start_time {meeting_start_time}: {e}")
 
             if created_at:
                 try:
@@ -114,7 +118,8 @@ class MongoDBService:
                     "pin_code": pin_code,
                     "meeting_start_time": meeting_timestamp,
                     "created_at": created_timestamp,
-                    "lead_id": lead_id
+                    "lead_id": lead_id,
+                    "UTC_Timestamp": utc_timestamp
                 }
 
             # Step 3: Search in userDb-solarsquare_prod_v1.users collection
@@ -132,7 +137,8 @@ class MongoDBService:
                     "pin_code": pin_code,
                     "meeting_start_time": meeting_timestamp,
                     "created_at": created_timestamp,
-                    "lead_id": lead_id
+                    "lead_id": lead_id,
+                    "UTC_Timestamp": utc_timestamp
                 }
 
             logger.info(f"Searching for user with ObjectId: {sc_object_id}")
@@ -146,7 +152,8 @@ class MongoDBService:
                     "pin_code": pin_code,
                     "meeting_start_time": meeting_timestamp,
                     "created_at": created_timestamp,
-                    "lead_id": lead_id
+                    "lead_id": lead_id,
+                    "UTC_Timestamp": utc_timestamp
                 }
 
             # Step 4: Extract firstName from user document
@@ -160,7 +167,8 @@ class MongoDBService:
                 "pin_code": pin_code,
                 "meeting_start_time": meeting_timestamp,
                 "created_at": created_timestamp,
-                "lead_id": lead_id
+                "lead_id": lead_id,
+                "UTC_Timestamp": utc_timestamp
             }
 
         except Exception as e:
@@ -199,6 +207,33 @@ class MongoDBService:
         finally:
             await self.disconnect()
 
+    def _process_meeting_timestamp(self, meeting_start_time: str) -> tuple:
+        """
+        Process meeting_start_time to extract processed_at and UTC_Timestamp.
+
+        Args:
+            meeting_start_time: ISO format timestamp string like "2025-10-26T06:39:13.942Z"
+
+        Returns:
+            Tuple of (processed_at, UTC_Timestamp) or (None, None) if processing fails
+        """
+        try:
+            if not meeting_start_time or not isinstance(meeting_start_time, str):
+                return None, None
+
+            # Parse the ISO format timestamp
+            meeting_datetime = datetime.fromisoformat(meeting_start_time.replace('Z', '+00:00'))
+
+            # Format for processed_at and UTC_Timestamp
+            processed_at = meeting_datetime.strftime("%d/%m/%y %H:%M:%S")
+            utc_timestamp = meeting_datetime.isoformat()
+
+            logger.info(f"Successfully processed meeting timestamp: {meeting_start_time} -> {processed_at}")
+            return processed_at, utc_timestamp
+
+        except (ValueError, AttributeError) as e:
+            logger.warning(f"Error parsing meeting_start_time '{meeting_start_time}': {e}")
+            return None, None
 
 # Standalone function for easy usage
 async def fetch_lead_and_sc_details(lead_id: str) -> Optional[Dict[str, Any]]:

@@ -83,47 +83,9 @@ def read_root():
     return {"status": "Contact Center Analytics API is running."}
 
 # --- NEW TEST ENDPOINT ---
-@app.post("/api/test-email", tags=["Testing"])
-async def test_email_sending(
-    recipient_email: str = Form(..., description="The email address to send the test email to."),
-    email_service: EmailService = Depends(get_email_service)
-):
-    """
-    A dedicated endpoint to test the email sending functionality in isolation.
-    This does not run the full analysis pipeline.
-    """
-    logger.info(f"Received request to send a test email to: {recipient_email}")
-    try:
-        # Create a sample JSON payload to simulate a real analysis result
-        sample_call_id = str(uuid.uuid4())
-        sample_analysis_json = {
-            "call_id": sample_call_id,
-            "lead_id": "LEAD-TEST-123",
-            "uploader_name": "Test User",
-            "uploader_email": recipient_email,
-            "audio_filename": "test_audio.wav",
-            "status": "This is a test of the email notification system.",
-            "transcription": [{"speaker": "Test", "transcript_english": "This is a test transcript."}]
-        }
-
-        test_call_details_url = f"{config.DASHBOARD_BASE_URL}/call/{sample_call_id}"
-        # Call the email service directly with the sample data
-        await email_service.send_analysis_complete_email(
-            recipient_email=recipient_email,
-            uploader_name="Test User",
-            call_id=sample_call_id,
-            analysis_json=sample_analysis_json,
-            call_details_url=test_call_details_url
-        )
-        return {"message": f"Test email successfully sent to {recipient_email}. Please check your inbox."}
-    except Exception as e:
-        logger.error(f"Failed to send test email: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to send test email: {str(e)}")
-
-
 @app.post(
     "/api/full-analysis",
-    tags=["Full Audio Analysis"],
+    tags=["Production Endpoint"],
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def full_audio_analysis(
@@ -232,7 +194,7 @@ async def full_audio_analysis(
         "sales_channel": sales_channel,
     }
 
-@app.post("/api/ask-question", tags=["Q&A"])
+@app.post("/api/ask-question", tags=["Production Q&A"])
 async def ask_question(
     request: QuestionRequest, llm_service: LLMService = Depends(get_llm_service)
 ):
@@ -266,7 +228,7 @@ def get_questionnaire():
         logger.error(f"Error reading questionnaire file: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/reprocess-existing", tags=["Reprocessing"])
+@app.post("/api/reprocess-existing", tags=["Internal Reprocessing"])
 async def reprocess_existing_documents(
         background_tasks: BackgroundTasks,
         request: ReprocessRequest,
@@ -305,7 +267,7 @@ async def reprocess_existing_documents(
         logger.error(f"Error starting reprocessing: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/reanalyze-sop", tags=["Reprocessing"])
+@app.post("/api/reanalyze-sop", tags=["Internal Reprocessing"])
 async def reanalyze_sop_adherence(
     background_tasks: BackgroundTasks,
     request: SOPReanalysisRequest,
@@ -337,7 +299,7 @@ async def reanalyze_sop_adherence(
         logger.error(f"Error starting SOP reanalysis: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/reanalyze-sop-sync", tags=["Reprocessing"])
+@app.post("/api/reanalyze-sop-sync", tags=["Internal Reprocessing"])
 async def reanalyze_sop_adherence_sync(
     request: SOPReanalysisRequest,
     audio_service: AudioProcessingService = Depends(get_audio_service),
@@ -360,3 +322,129 @@ async def reanalyze_sop_adherence_sync(
     except Exception as e:
         logger.error(f"Error in synchronous SOP reanalysis: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post(
+    "/api/full-analysis-file-only",
+    tags=["Internal Testing"],
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def full_audio_analysis_with_file(
+        background_tasks: BackgroundTasks,
+        request: Request,
+        audio_file: UploadFile = File(..., description="The audio or video file to analyze."),
+        lead_id: str = Form(..., description="The unique ID of the lead."),
+        uploader_email: str = Form(..., description="Email address to send the final report to."),
+        uploader_name: str = Form(..., description="Name of the person uploading the file."),
+        sales_channel: str = Form(..., description="Sales channel - must be either 'IS' or 'FS'."),
+        audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """
+    Accepts an audio file and metadata, and schedules it for background processing.
+    """
+
+    # Validate sales_channel
+    if sales_channel not in ["IS", "FS"]:
+        raise HTTPException(
+            status_code=400,
+            detail="sales_channel must be either 'IS' or 'FS'"
+        )
+
+    client_ip = request.client.host if request.client else "unknown"
+    call_id = str(uuid.uuid4())
+    logger.info(
+        f"Request accepted from IP: {client_ip} for file: {audio_file.filename}. "
+        f"Assigned Call ID: {call_id}, Sales Channel: {sales_channel}"
+    )
+
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{audio_file.filename}") as tmp:
+            shutil.copyfileobj(audio_file.file, tmp)
+            temp_file_path = tmp.name
+        logger.info(f"Saved uploaded file to temporary path: {temp_file_path}")
+    except Exception as e:
+        logger.error(f"Failed to save uploaded file: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not save uploaded file for processing.")
+    finally:
+        await audio_file.close()
+
+    background_tasks.add_task(
+        audio_service.process_full_audio_analysis,
+        temp_file_path=temp_file_path,
+        original_filename=audio_file.filename,
+        call_id=call_id,
+        lead_id=lead_id,
+        uploader_email=uploader_email,
+        uploader_name=uploader_name,
+        sales_channel=sales_channel,  # Add this parameter
+    )
+
+    return {
+        "message": "Your request has been accepted. The analysis will be processed in the background, and a notification will be sent to the provided email upon completion.",
+        "call_id": call_id,
+        "lead_id": lead_id,
+        "sales_channel": sales_channel,
+    }
+
+@app.post("/api/test-email", tags=["Internal Testing"])
+async def test_email_sending(
+    recipient_email: str = Form(..., description="The email address to send the test email to."),
+    email_service: EmailService = Depends(get_email_service)
+):
+    """
+    A dedicated endpoint to test the email sending functionality in isolation.
+    This does not run the full analysis pipeline.
+    """
+    logger.info(f"Received request to send a test email to: {recipient_email}")
+    try:
+        # Create a sample JSON payload to simulate a real analysis result
+        sample_call_id = str(uuid.uuid4())
+        sample_analysis_json = {
+            "call_id": sample_call_id,
+            "lead_id": "LEAD-TEST-123",
+            "uploader_name": "Test User",
+            "uploader_email": recipient_email,
+            "audio_filename": "test_audio.wav",
+            "status": "This is a test of the email notification system.",
+            "transcription": [{"speaker": "Test", "transcript_english": "This is a test transcript."}]
+        }
+
+        test_call_details_url = f"{config.DASHBOARD_BASE_URL}/call/{sample_call_id}"
+        # Call the email service directly with the sample data
+        await email_service.send_analysis_complete_email(
+            recipient_email=recipient_email,
+            uploader_name="Test User",
+            call_id=sample_call_id,
+            analysis_json=sample_analysis_json,
+            call_details_url=test_call_details_url
+        )
+        return {"message": f"Test email successfully sent to {recipient_email}. Please check your inbox."}
+    except Exception as e:
+        logger.error(f"Failed to send test email: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to send test email: {str(e)}")
+
+
+@app.get("/api/analyse-lead-scoring", tags=["Analytics"])
+async def analyse_lead_scoring(
+        collection_name: str = "call_analysis",
+        audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """
+    Analyze lead scoring data across all calls and segregated by sales channel.
+    Returns aggregated statistics for transcript_based_scoring classifications.
+    """
+    logger.info(f"Starting lead scoring analysis for collection: {collection_name}")
+
+    try:
+        # Get the analysis results from the audio service
+        analysis_results = await audio_service.analyze_lead_scoring_distribution(collection_name)
+
+        return {
+            "message": "Lead scoring analysis completed successfully",
+            "collection_name": collection_name,
+            "analysis_timestamp": datetime.now().isoformat(),
+            **analysis_results
+        }
+
+    except Exception as e:
+        logger.error(f"Error in lead scoring analysis: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to analyze lead scoring: {str(e)}")

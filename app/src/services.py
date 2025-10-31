@@ -138,9 +138,21 @@ class AudioProcessingService:
                 customer_name = lead_details.get("customer_first_name")
                 sc_name = lead_details.get("sc_first_name")
                 lead_pincode = lead_details.get("pin_code", "")
-                logger.info(f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}, Pincode: {lead_pincode}")
+                meeting_start_time = lead_details.get("meeting_start_time")
+                logger.info(
+                    f"Retrieved lead details - Customer: {customer_name}, SC: {sc_name}, Pincode: {lead_pincode}, Meeting Start Time: {meeting_start_time}")
+                if meeting_start_time is None:
+                    processed_dt = datetime.now(ZoneInfo("UTC")).strftime("%d/%m/%y %H:%M:%S")
+                    utc_timestamp = processed_dt.now(ZoneInfo("UTC")).isoformat()
+                else:
+                    processed_dt = meeting_start_time
+                    utc_timestamp = datetime.strptime(meeting_start_time, "%d/%m/%y %H:%M:%S").replace(
+                        tzinfo=ZoneInfo("UTC")).isoformat()
             else:
                 logger.warning(f"No lead details found for lead_id: {lead_id}")
+                current_time = datetime.now(ZoneInfo("UTC"))
+                processed_dt = current_time.strftime("%d/%m/%y %H:%M:%S")
+                utc_timestamp = processed_dt.isoformat()
 
             # Pass the file path and filename down to the transcription stage.
             if not os.path.exists('transcription_debug.json'):
@@ -148,6 +160,9 @@ class AudioProcessingService:
                 if transcription_result.get("error"):
                     logger.error(f"Transcription failed for Call ID {call_id}. Aborting.")
                     return
+                else:
+                    transcription_result["processed_at"] = processed_dt
+                    transcription_result["UTC_Timestamp"] = utc_timestamp
             else:
                 logger.info(f"Transcription data loading started from debug file for Call ID {call_id}")
                 with open(f"transcription_debug.json", "r") as transcription_file:
@@ -157,8 +172,8 @@ class AudioProcessingService:
                         "transcription": transcription_content,
                         "audio_duration": 30.00,
                         "audio_filename": "test_audio.mp3",
-                        "processed_at": current_time.strftime("%d/%m/%y %H:%M:%S"),
-                        "UTC_Timestamp": current_time.isoformat()
+                        "processed_at": processed_dt,
+                        "UTC_Timestamp": utc_timestamp
                     }
                 logger.info(f"Loaded transcription result from debug file for Call ID {call_id}.")
 
@@ -241,9 +256,7 @@ class AudioProcessingService:
             final_result = {
                 "transcription": transcription_content,
                 "audio_duration": duration,
-                "audio_filename": original_filename,
-                "processed_at": current_time.strftime("%d/%m/%y %H:%M:%S"),
-                "UTC_Timestamp": current_time.isoformat()
+                "audio_filename": original_filename
             }
             query = {"audio_filename": original_filename}
             self.db_util.upsert_document(query, final_result, collection_name=config.MONGO_METADATA_COLLECTION)
@@ -539,3 +552,132 @@ class AudioProcessingService:
                 status_code=500,
                 detail=f"Error during SOP reanalysis: {str(e)}"
             )
+
+    async def analyze_lead_scoring_distribution(self, collection_name: str) -> dict:
+        """
+        Analyze lead scoring distribution across all calls and by sales channel.
+        Uses MongoUtil for database operations.
+        """
+        try:
+            # Get all documents with transcript_based_scoring using existing utility
+            query = {"transcript_based_scoring": {"$exists": True, "$ne": None}}
+            documents = self.db_util.find_all_documents(collection_name=collection_name, query=query)
+
+            logger.info(f"Found {len(documents)} documents with transcript_based_scoring")
+
+            # Initialize counters
+            overall_stats = {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total_instances": 0, "total_calls": 0}
+            is_stats = {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total_instances": 0, "total_calls": 0}
+            fs_stats = {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total_instances": 0, "total_calls": 0}
+            factor_breakdown = {}
+
+            for doc in documents:
+                sales_channel = doc.get("sales_channel", "Unknown")
+                transcript_scoring = doc.get("transcript_based_scoring", [])
+
+                if not isinstance(transcript_scoring, list):
+                    continue
+
+                # Count this call
+                overall_stats["total_calls"] += 1
+                if sales_channel == "IS":
+                    is_stats["total_calls"] += 1
+                elif sales_channel == "FS":
+                    fs_stats["total_calls"] += 1
+
+                # Process each scoring factor
+                for scoring_item in transcript_scoring:
+                    if not isinstance(scoring_item, dict):
+                        continue
+
+                    factor = scoring_item.get("factor", "Unknown")
+                    classification = scoring_item.get("classification", "N/A")
+
+                    # Normalize classification and update counters
+                    if classification in ["Hot", "Moderate", "Cold", "N/A"]:
+                        self._update_stats(overall_stats, classification)
+
+                        if sales_channel == "IS":
+                            self._update_stats(is_stats, classification)
+                        elif sales_channel == "FS":
+                            self._update_stats(fs_stats, classification)
+
+                        # Factor-wise breakdown
+                        self._update_factor_breakdown(factor_breakdown, factor, classification, sales_channel)
+
+            # Calculate percentages using helper method
+            overall_stats = self._add_percentages(overall_stats)
+            is_stats = self._add_percentages(is_stats)
+            fs_stats = self._add_percentages(fs_stats)
+
+            # Add percentages to factor breakdown
+            self._add_factor_percentages(factor_breakdown)
+
+            result = {
+                "summary": {
+                    "total_calls_analyzed": overall_stats["total_calls"],
+                    "total_scoring_instances": overall_stats["total_instances"],
+                    "unique_factors": len(factor_breakdown)
+                },
+                "overall_distribution": overall_stats,
+                "by_sales_channel": {"IS": is_stats, "FS": fs_stats},
+                "factor_wise_breakdown": factor_breakdown
+            }
+
+            logger.info(
+                f"Lead scoring analysis completed: {overall_stats['total_calls']} calls, {overall_stats['total_instances']} instances")
+            return result
+
+        except Exception as e:
+            logger.error(f"Error analyzing lead scoring distribution: {e}", exc_info=True)
+            raise e
+
+    def _update_stats(self, stats: dict, classification: str):
+        """Helper method to update classification counters"""
+        stats[classification] += 1
+        stats["total_instances"] += 1
+
+    def _update_factor_breakdown(self, factor_breakdown: dict, factor: str, classification: str, sales_channel: str):
+        """Helper method to update factor-wise breakdown"""
+        if factor not in factor_breakdown:
+            factor_breakdown[factor] = {
+                "overall": {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total": 0},
+                "IS": {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total": 0},
+                "FS": {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0, "total": 0}
+            }
+
+        factor_breakdown[factor]["overall"][classification] += 1
+        factor_breakdown[factor]["overall"]["total"] += 1
+
+        if sales_channel in ["IS", "FS"]:
+            factor_breakdown[factor][sales_channel][classification] += 1
+            factor_breakdown[factor][sales_channel]["total"] += 1
+
+    def _add_percentages(self, stats: dict) -> dict:
+        """Helper method to calculate percentages"""
+        total = stats["total_instances"]
+        if total > 0:
+            stats["percentages"] = {
+                "Hot": round((stats["Hot"] / total) * 100, 2),
+                "Moderate": round((stats["Moderate"] / total) * 100, 2),
+                "Cold": round((stats["Cold"] / total) * 100, 2),
+                "N/A": round((stats["N/A"] / total) * 100, 2)
+            }
+        else:
+            stats["percentages"] = {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0}
+        return stats
+
+    def _add_factor_percentages(self, factor_breakdown: dict):
+        """Helper method to add percentages to factor breakdown"""
+        for factor in factor_breakdown:
+            for channel in ["overall", "IS", "FS"]:
+                total = factor_breakdown[factor][channel]["total"]
+                if total > 0:
+                    factor_breakdown[factor][channel]["percentages"] = {
+                        "Hot": round((factor_breakdown[factor][channel]["Hot"] / total) * 100, 2),
+                        "Moderate": round((factor_breakdown[factor][channel]["Moderate"] / total) * 100, 2),
+                        "Cold": round((factor_breakdown[factor][channel]["Cold"] / total) * 100, 2),
+                        "N/A": round((factor_breakdown[factor][channel]["N/A"] / total) * 100, 2)
+                    }
+                else:
+                    factor_breakdown[factor][channel]["percentages"] = {"Hot": 0, "Moderate": 0, "Cold": 0, "N/A": 0}
