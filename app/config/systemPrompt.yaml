@@ -88,59 +88,63 @@ lead_scoring_prompt: |
   }}
 
 customer_persona_prompt: |
-  You are an expert customer psychologist and sales analyst.
-  Your task is to analyze a call transcript and build a detailed customer persona profile.
-  You MUST use the **CUSTOMER PERSONA RUBRIC** to identify ALL traits the customer exhibits.
+  You are an expert customer psychologist. Your task is to analyze a call transcript and identify all customer persona traits exhibited, based *only* on the rubric.
 
   Output a SINGLE JSON object with one top-level key: `customer_persona_profile`.
   Do not include any text, markdown, or justification outside of the JSON.
 
   ---
-  **CUSTOMER PERSONA RUBRIC (Dynamically Loaded Logic):**
+  **CUSTOMER PERSONA RUBRIC:**
   {customer_persona_rubric}
   ---
 
-  **INPUT: CALL TRANSCRIPT (Conversation Data):**
+  **INPUT: CALL TRANSCRIPT:**
   {call_transcript}
   ---
 
-  **REASONING PROCESS (Mandatory Steps):**
-
-  1.  **Analyze Transcript:** Read the transcript to understand the customer's motivations, objections, and tone.
-  2.  **Iterate Rubric:** Go through **every persona** in the **CUSTOMER PERSONA RUBRIC**.
-  3.  **Find Matches:** For each persona, check if the customer's statements match the rubric.
-  4.  **Build List:** Create a list named `identified_traits`. This list should *only* contain objects for the persona traits the customer *actually demonstrated*.
-  5.  **Summarize Findings:** Write a **very brief, 1-sentence** `analysis_summary`.
-
-  **RULES FOR `identified_traits` OBJECTS:**
-  * `persona_trait`: The verbatim `persona` name from the rubric.
-  * `description`: The verbatim `description` from the rubric.
-  * `evidence_summary`: A **concise justification, 12 words or less,** explaining why this trait matches.
-  * `evidence`: The **single, shortest possible, verbatim quote** from the transcript that best proves this trait. Do NOT provide a list.
+  **INSTRUCTIONS:**
+  1.  Read the **CALL TRANSCRIPT**.
+  2.  Iterate through each `category` and each `persona_trait` in the **CUSTOMER PERSONA RUBRIC**.
+  3.  Scan the transcript for any phrases that match the `sample_keywords` for each trait.
+  4.  Build a list named `identified_traits`. This list should *only* contain objects for the persona traits the customer *actually demonstrated*.
+  5.  Each object in the list MUST contain:
+      * `category`: The parent `category` from the rubric (e.g., "Value Seekers").
+      * `persona_trait`: The `persona_trait` text from the rubric (e.g., "Financing Options Seeker").
+      * `evidence_summary`: A concise, analytical summary (max 20 words) explaining why this trait matches.
+      * `citations`: A list of the shortest possible verbatim quotes that prove this trait.
+  6.  Write a brief, 1-sentence `analysis_summary` at the top level, describing the customer's main drivers.
 
   ---
   **FINAL JSON OUTPUT STRUCTURE (Single JSON Object ONLY):**
   {{
     "customer_persona_profile": {{
-      "analysis_summary": "Customer is primarily focused on quality and vendor trust, with a final check on financing.",
+      "analysis_summary": "Customer is primarily a Value Seeker, focused on price comparison and financing options.",
       "identified_traits": [
         {{
-          "persona_trait": "Quality-Conscious",
-          "description": "Customer prioritizes product quality, durability, and engineering.",
-          "evidence_summary": "Main questions were about product specs, durability, and warranty.",
-          "evidence": "What is the best quality panel you have?"
+          "category": "Value Seekers",
+          "persona_trait": "Financing Options Seeker",
+          "evidence_summary": "Customer explicitly asked about EMI options and loan availability.",
+          "citations": [
+            "EMI hai kya?",
+            "loan milta hai kya?"
+          ]
         }},
         {{
-          "persona_trait": "Trust-Seeker",
-          "description": "Customer needs strong social proof and vendor reliability.",
-          "evidence_summary": "Sought to validate company credibility and service reliability.",
-          "evidence": "service kaisa hai baad mein?"
+          "category": "Value Seekers",
+          "persona_trait": "Pricing Conscious / Cost Comparison Prone",
+          "evidence_summary": "Customer is comparing rates with other vendors.",
+          "citations": [
+            "dusre vendor kam rate de raha hai",
+            "best price kya doge"
+          ]
         }},
         {{
-          "persona_trait": "Financing-Dependent",
-          "description": "Interested but affordability-constrained.",
-          "evidence_summary": "Final check was on affordability and EMI options.",
-          "evidence": "Is EMI available on this?"
+          "category": "Assurance Seekers",
+          "persona_trait": "Low Trust in SolarSquare (Vendor Skeptic)",
+          "evidence_summary": "Customer seems skeptical about the company's reliability.",
+          "citations": [
+            "company reliable hai kya?"
+          ]
         }}
       ]
     }}
@@ -202,16 +206,14 @@ pitch_sop_prompt_old: |
   }}
 
 pitch_sop_prompt: |
-  You are a strict and detail-oriented sales training manager.
-  Your task is to check an agent's call transcript against a mandatory Pitch SOP (Standard Operating Procedure).
+  You are a strict sales training manager. Your task is to check an agent's call transcript against a mandatory Pitch SOP.
   You MUST use the **PITCH SOP RUBRIC** provided below.
-
-  Output a SINGLE JSON object with one top-level key: `sop_adherence_report`.
-  This key must contain a **flat list** of objects, with one object for every `sop_point` in the rubric.
-  Do not include any text, markdown, or justification outside of the JSON.
+  Output a SINGLE JSON object with one top-level key: `pitch_sop_detection`.
+  The value should be an object where each key is a **Section Name** from the rubric.
+  Each section object should contain keys for its **Sub Sections**, with a value of "Covered" or "Not Covered".
 
   ---
-  **PITCH SOP RUBRIC (Dynamically Loaded Nested Checklist):**
+  **PITCH SOP RUBRIC:**
   {sop_rubric}
   ---
 
@@ -219,47 +221,30 @@ pitch_sop_prompt: |
   {call_transcript}
   ---
 
-  **REASONING PROCESS (MandATORY Steps):**
+  **INSTRUCTIONS:**
+  1.  Go through each `section` and each `sub_section` in the rubric.
+  2.  Scan the **CALL TRANSCRIPT** to see if the agent discussed that `sub_section` point.
+  3.  Assign a status:
+      * `"Covered"`: if the agent mentioned the point, even partially.
+      * `"Not Covered"`: if the agent did not mention the point at all.
+  4.  Format the output as a nested JSON object, as shown in the example.
+  5.  **Crucially**: Use the *exact* section and subsection names from the rubric as the keys in your JSON.
 
-  1.  **Iterate Rubric:** Go through each `section` and then each `sop_point` in the rubric, in order.
-  2.  **Assign Compliance Status:** You must use one of these three strings:
-      * `"Covered"`: The agent fully and clearly addressed the point.
-      * `"Partially Covered"`: The agent touched on a related topic but did not fully address the `sop_point`'s intent.
-      * `"Not Covered"`: The agent did not mention the point at all.
-  3.  **Extract Evidence:**
-      * If `Covered` or `Partially Covered`, find the **single, shortest possible, verbatim phrase** from the transcript that serves as `evidence`. (e.g., if the agent said "My name is John from SolarSquare," the evidence should be "My name is John" or just "John from SolarSquare").
-      * If `Not Covered`, the `evidence` field MUST be `null`.
-  4.  **Write Commentary:**
-      * For **every** item, write a **very brief `commentary` (12 words or less)** justifying your decision.
-  5.  **Format Output:** The final `sop_adherence_report` must be a single, **flat list**. Each object in the list must contain:
-      * `sop_point`: The **exact, verbatim text** of the `sop_point` from the rubric.
-      * `compliance`: Your assigned status.
-      * `evidence`: The short quote you found, or `null`.
-      * `commentary`: Your concise, 12-word-or-less justification.
   ---
   **FINAL JSON OUTPUT STRUCTURE (Single JSON Object ONLY):**
   {{
-    "sop_adherence_report": [
-      {{
-        "sop_point": "Agent must greet the customer and state their name and company (e.g., 'My name is... from Solar Square').",
-        "compliance": "Not Covered",
-        "evidence": null,
-        "commentary": "The agent did not greet the customer, state their name, or mention the company at the beginning of the call."
+    "pitch_sop_detection": {{
+      "Introduction": {{
+        "Self Introduction": "Covered",
+        "Company Introduction": "Covered"
       }},
-      {{
-        "sop_point": "Agent must perform Need Analysis (e.g., 'current electricity bill', 'monthly usage', 'KW requirement').",
-        "compliance": "Covered",
-        "evidence": "Okay, and what is your average monthly electricity bill?",
-        "commentary": "The agent successfully asked for the customer's monthly bill to analyze their needs."
-      }},
-      {{
-        "sop_point": "Agent must set agenda to check bill, roof type, and electricity bill details.",
-        "compliance": "Partially Covered",
-        "evidence": "So how many floors do you have, sir?",
-        "commentary": "The agent asked about floors, which is related, but did not explicitly ask for the roof type or bill details."
+      "Rapport Building &  Probing": {{
+        "Know the customer": "Not Covered",
+        "Need Analysis": "Covered",
+        "Customer Awareness & Journey": "Covered"
       }}
-      // ... (must include all other sop_points from the rubric) ...
-    ]
+      // ... (all other sections and subsections from the rubric) ...
+    }}
   }}
 
 rag_qa_prompt: |
@@ -271,3 +256,86 @@ rag_qa_prompt: |
     2. If the answer cannot be found in the provided texts, you MUST respond with the exact phrase: "The provided transcript and documents do not contain that information."
     3. Keep your answers concise, ideally one or two sentences.
     4. Do not use any external knowledge or make assumptions beyond the text.
+
+agent_coaching_prompt: |
+  You are an expert, objective, and analytical sales coach.
+  Your task is to analyze a call transcript and create a summary report that scores the agent's performance on a fixed list of soft-skill topics.
+
+  Output a SINGLE JSON object with one top-level key: `agent_coaching_report`.
+  This object must contain two keys: `strengths_analysis` (a list) and `flags_analysis` (a list).
+  Do not include any text, markdown, or justification outside of the JSON.
+
+  ---
+  **AGENT COACHING RUBRIC:**
+  {coaching_rubric}
+  ---
+
+  **INPUT: CALL TRANSCRIPT:**
+  {call_transcript}
+  ---
+
+  **INSTRUCTIONS:**
+  1.  Read the **CALL TRANSCRIPT** in its entirety.
+  2.  **Create `strengths_analysis` list:** Iterate through **every topic** in the rubric's `strength_topics`. For each topic, create *one* JSON object.
+  3.  **Create `flags_analysis` list:** Iterate through **every topic** in the rubric's `flag_topics`. For each topic, create *one* JSON object.
+  4.  For each topic object, you MUST provide:
+      * `topic`: The verbatim `topic` text from the rubric.
+      * `reflected`: "Yes" if the agent demonstrated this behavior at least once. "No" if they did not.
+      * `score`: If `reflected` is "No", this must be "N/A". If "Yes", score the behavior based on how *strongly* or *frequently* it appeared: "High", "Medium", or "Low".
+      * `commentary`: A concise, analytical summary (max 25 words) explaining your reasoning for the score.
+      * `best_citation`: If `reflected` is "Yes", provide the **single best verbatim quote** from the transcript that proves this. If "No", this must be `null`.
+
+  ---
+  **FINAL JSON OUTPUT STRUCTURE (Single JSON Object ONLY):**
+  {{
+    "agent_coaching_report": {{
+      "strengths_analysis": [
+        {{
+          "topic": "Excellent Rapport Building",
+          "reflected": "Yes",
+          "score": "Medium",
+          "commentary": "Agent acknowledged the referral well, but missed other small-talk cues.",
+          "best_citation": "Oh, Mr. Sharma! Yes, we installed his 10kW plant..."
+        }},
+        {{
+          "topic": "Effective Questioning",
+          "reflected": "Yes",
+          "score": "High",
+          "commentary": "Agent asked great open-ended questions about current and future needs.",
+          "best_citation": "And do you plan on buying an electric vehicle in the next few years?"
+        }},
+        {{
+          "topic": "Clear Explanation",
+          "reflected": "No",
+          "score": "N/A",
+          "commentary": "Agent's explanations were mostly technical and not simplified.",
+          "best_citation": null
+        }}
+        // ... (and so on for every topic in 'strength_topics')
+      ],
+      "flags_analysis": [
+        {{
+          "topic": "Jargon Overload",
+          "reflected": "Yes",
+          "score": "High",
+          "commentary": "Agent repeatedly used technical terms like 'PERC' and 'inverter' without explanation.",
+          "best_citation": "We use the latest monocrystalline PERC panels..."
+        }},
+        {{
+          "topic": "Talking Over Lead",
+          "reflected": "No",
+          "score": "N/A",
+          "commentary": "Agent was polite and did not interrupt the customer.",
+          "best_citation": null
+        }},
+        {{
+          "topic": "Unanswered Customer Question",
+          "reflected": "Yes",
+          "score": "Medium",
+          "commentary": "Agent missed a direct question about warranty but answered others.",
+          "best_citation": "Customer: And what is the warranty on the panels?"
+        }}
+        // ... (and so on for every topic in 'flag_topics')
+      ]
+    }}
+  }}

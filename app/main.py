@@ -2,6 +2,9 @@ import uuid
 import yaml
 import os, shutil
 import tempfile
+import json
+from typing import Optional
+
 from fastapi import (
     FastAPI,
     HTTPException,
@@ -16,6 +19,8 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from datetime import datetime
+from pathlib import Path
 
 from app.core import config
 from app.src.logger import get_logger
@@ -47,6 +52,12 @@ class ReprocessRequest(BaseModel):
     source_collection: str
     target_collection: str
     mapping_file_path: str
+
+# Add this model with your existing Pydantic models
+class SOPReanalysisRequest(BaseModel):
+    collection_name: str
+    call_id: Optional[str] = None  # If provided, only reanalyze this specific call
+    limit: Optional[int] = None    # Limit number of documents to process
 
 # --- Dependency Injection Providers ---
 def get_audio_service():
@@ -228,4 +239,60 @@ async def reprocess_existing_documents(
 
     except Exception as e:
         logger.error(f"Error starting reprocessing: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/reanalyze-sop", tags=["Reprocessing"])
+async def reanalyze_sop_adherence(
+    background_tasks: BackgroundTasks,
+    request: SOPReanalysisRequest,
+    audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """
+    Rerun SOP adherence analysis on existing documents in MongoDB.
+    Updates only the overall_pitch_score and sectional_pitch_scores fields.
+    """
+    logger.info(f"Starting SOP reanalysis for collection: {request.collection_name}")
+
+    try:
+        # Schedule reanalysis in background
+        background_tasks.add_task(
+            audio_service.reanalyze_sop_adherence,
+            collection_name=request.collection_name,
+            call_id=request.call_id,
+            limit=request.limit
+        )
+
+        return {
+            "message": "SOP reanalysis started in background",
+            "collection_name": request.collection_name,
+            "call_id": request.call_id or "all",
+            "limit": request.limit or "no limit"
+        }
+
+    except Exception as e:
+        logger.error(f"Error starting SOP reanalysis: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/reanalyze-sop-sync", tags=["Reprocessing"])
+async def reanalyze_sop_adherence_sync(
+    request: SOPReanalysisRequest,
+    audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """
+    Synchronous version - rerun SOP adherence analysis and wait for completion.
+    Use this for smaller datasets or when you need immediate results.
+    """
+    logger.info(f"Starting synchronous SOP reanalysis for collection: {request.collection_name}")
+
+    try:
+        result = await audio_service.reanalyze_sop_adherence(
+            collection_name=request.collection_name,
+            call_id=request.call_id,
+            limit=request.limit
+        )
+
+        return result
+
+    except Exception as e:
+        logger.error(f"Error in synchronous SOP reanalysis: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))

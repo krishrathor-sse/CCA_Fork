@@ -11,6 +11,8 @@ motor
 boto3
 fastapi-mail
 moviepy==1.0.3
+charset-normalizer
+chardet
 
 # ---- LangChain Stack (compatible set) ----
 langchain==0.3.27

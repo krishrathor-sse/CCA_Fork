@@ -4,12 +4,12 @@ import os
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 from langsmith import traceable
-
+from typing import Dict, Any, List
 # --- Imports provided by you ---
 from app.core import config
 from .logger import get_logger
 from .Helper import Helper
-from .lead_scoring_helper import add_final_score_to_output
+from .lead_scoring_helper import calculate_final_lead_score
 
 logger = get_logger(__name__)
 
@@ -55,6 +55,7 @@ class LLMService:
             "transcript_scoring_rubric": config.LEAD_SCORING_RUBRIC_FILE,
             "customer_persona_rubric": config.CX_PERSONA_RUBRIC_FILE,
             "pitch_sop_rubric": config.PITCH_SOP_RUBRIC_FILE,
+            "agent_coaching_rubric": config.AGENT_COACHING_RUBRIC_FILE,
         }
 
         for key, file_path in rubric_files.items():
@@ -68,7 +69,109 @@ class LLMService:
 
         return rubric_data
 
-    # --- UNCHANGED METHOD ---
+    def _filter_rubric_factors(self, full_rubric: dict, ai_obtained: int) -> dict:
+        """
+        Filters the main lead scoring rubric to get only the factors
+        that match the 'AI_obtained' flag.
+        """
+        if "scoring_factors" not in full_rubric:
+            return {"scoring_factors": []}
+
+        filtered_factors = [
+            factor for factor in full_rubric["scoring_factors"]
+            if factor.get("AI_obtained") == ai_obtained
+        ]
+
+        return {"scoring_factors": filtered_factors}
+
+    def _calculate_pitch_sop_score(self, llm_output: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Calculates the final weighted SOP score based on LLM detection and the loaded rubric.
+        """
+
+        # 1. Load Rubric and LLM Detection Data
+        # We load the rubric from memory (self.rubrics) instead of re-reading the file
+        rubric = self.rubrics.get("pitch_sop_rubric")
+        if not rubric:
+            logger.error("SOP Scoring failed: 'pitch_sop_rubric' not found in memory.")
+            return {"error": "Failed to load scoring rubric from memory."}
+
+        detection_data = llm_output.get("pitch_sop_detection")
+        if not detection_data:
+            return {"error": "LLM output is missing 'pitch_sop_detection' key."}
+
+        final_report = {
+            "overall_pitch_score": {},
+            "sectional_pitch_scores": []
+        }
+
+        total_score_achieved = 0.0
+        total_weight_available = 0.0
+
+        # 2. Iterate Through Each Section in the Rubric
+        for section_name, section_details in rubric.items():
+            section_weight = section_details.get("section_weightage", 0.0)
+            total_weight_available += section_weight
+
+            section_max_score = 0.0
+            section_achieved_score = 0.0
+            subsection_reports = []
+
+            llm_section = detection_data.get(section_name, {})
+
+            # 3. Iterate Through Each Sub-Section
+            for sub_section in section_details.get("sub_sections", []):
+                sub_section_name = sub_section.get("sub_section")
+                sub_section_weight = sub_section.get("sub_section_weight", 0.0)
+
+                section_max_score += sub_section_weight
+
+                covered_status = llm_section.get(sub_section_name, "Not Covered")
+                numeric_score = 1 if covered_status == "Covered" else 0
+
+                achieved = numeric_score * sub_section_weight
+                section_achieved_score += achieved
+
+                subsection_reports.append({
+                    "sub_section": sub_section_name,
+                    "weight": sub_section_weight,
+                    "covered_status": covered_status,
+                    "score": numeric_score,
+                    "weighted_score": round(achieved, 2)
+                })
+
+            # 4. Calculate Section Totals
+            section_percentage = 0.0
+            if section_max_score > 0:
+                section_percentage = (section_achieved_score / section_max_score) * 100
+
+            section_score_as_percentage = round(section_percentage, 2)
+
+            section_weighted_score = section_score_as_percentage * section_weight
+            total_score_achieved += section_weighted_score
+
+            final_report["sectional_pitch_scores"].append({
+                "section": section_name,
+                "section_weight": section_weight,
+                "sub_sections": subsection_reports,
+                "section_achieved_score": round(section_achieved_score, 2),
+                "section_max_score": round(section_max_score, 2),
+                "section_score_percentage": section_score_as_percentage
+            })
+
+        # 5. Calculate Final Overall Score
+        final_percentage = 0.0
+        if total_weight_available > 0:
+            final_percentage = total_score_achieved / total_weight_available
+
+        final_report["overall_pitch_score"] = {
+            "absolute_score": round(total_score_achieved, 2),
+            "max_possible_score": round(total_weight_available * 100, 2),
+            "final_score_percentage": round(final_percentage, 2)
+        }
+
+        return final_report
+
     @traceable(run_type="llm", name="LLM Transcription")
     def transcribe_audio(self, presigned_url: str):
         """
@@ -93,7 +196,6 @@ class LLMService:
             logger.error(f"Error during transcription from pre-signed URL: {e}", exc_info=True)
             raise
 
-    # --- REFACTORED AGENT ---
     @traceable(name="Agent: Persona Analyzer")
     async def agent_persona_analyzer(self, transcript_text: str, persona_guidelines: dict = None):
         """Analyzes transcript to build a customer persona using a dynamic YAML rubric."""
@@ -121,7 +223,6 @@ class LLMService:
             # Return error in the new expected format
             return {"customer_persona_profile": {"error": str(e)}}
 
-    # --- REFACTORED AGENT ---
     @traceable(name="Agent: SOP Adherence")
     async def agent_sop_adherence(self, transcript_text: str, sop_points: list = None):
         """Analyzes transcript for adherence to a dynamic YAML SOP rubric."""
@@ -143,13 +244,24 @@ class LLMService:
 
             response = await self.flash_model.ainvoke(prompt)
             # Return the direct JSON output, which matches your new format
-            return Helper.extract_json_from_text(response.content)
+            llm_output = Helper.extract_json_from_text(response.content)
+
+            if "error" in str(llm_output):
+                logger.error(f"Error in SOP Adherence LLM detection step: {llm_output}")
+                return {"error": f"LLM detection failed: {llm_output}"}
+
+            logger.info("LLM detection complete. Calculating final SOP score.")
+
+            # Call the private method to perform the weighted calculation
+            final_score_report = self._calculate_pitch_sop_score(llm_output)
+
+            return final_score_report
+
         except Exception as e:
             logger.error(f"Error in SOP Adherence agent: {e}", exc_info=True)
             # Return error in the new expected format
             return {"sop_adherence_report": [{"error": str(e)}]}
 
-    # --- REFACTORED AGENT ---
     @traceable(name="Agent: Lead Scoring")
     async def agent_lead_scoring(self, transcript_text: str, pincode: str = "000000", questionnaire: dict = None):
         """Scores a lead based on a dynamic YAML rubric (transcript factors only)."""
@@ -161,7 +273,9 @@ class LLMService:
             # Use the new prompt key from your prompts.yaml
             prompt_template = self.prompts['lead_scoring_prompt']
             # Load the corresponding rubric from memory
-            rubric_string = yaml.dump(self.rubrics['transcript_scoring_rubric'])
+            rubric_yaml = self.rubrics['transcript_scoring_rubric']
+            ai_specific_rubric = self._filter_rubric_factors(rubric_yaml, ai_obtained=1)
+            rubric_string = yaml.dump(ai_specific_rubric)
 
             # Format the prompt in one step
             prompt = prompt_template.format(
@@ -173,10 +287,19 @@ class LLMService:
 
             # Return the direct JSON output, which matches your new format
             llm_response = Helper.extract_json_from_text(response.content)
-            llm_response = add_final_score_to_output(
-                llm_output=llm_response,
-                lead_pincode=pincode,
-                path_to_pincode_json=config.PINCODE_FILE
+            # llm_response = add_final_score_to_output(
+            #     llm_output=llm_response,
+            #     lead_pincode=pincode,
+            #     path_to_pincode_json=config.PINCODE_FILE
+            # )
+            llm_response = calculate_final_lead_score(
+                    llm_output=llm_response,
+                    backend_data={
+                        "pincode": pincode,
+                        "meeting_timeline_days": 6 # This is "Hot"
+                    },
+                    path_to_full_rubric=config.LEAD_SCORING_RUBRIC_FILE,
+                    path_to_pincode_json=config.PINCODE_FILE
             )
             return llm_response
         except Exception as e:
@@ -209,3 +332,26 @@ class LLMService:
         except Exception as e:
             logger.error(f"Error in RAG agent: {e}", exc_info=True)
             return {"answer": f"An error occurred while answering the question: {e}"}
+
+    @traceable(name="Agent: Coaching Report")
+    async def agent_coaching_report(self, transcript_text: str):
+        """Analyzes transcript for agent soft skills and coaching opportunities."""
+        logger.info("Executing Agent Coaching Report agent.")
+        try:
+            # Use the new prompt key
+            prompt_template = self.prompts['agent_coaching_prompt']
+            # Use the new rubric key
+            rubric_string = yaml.dump(self.rubrics['agent_coaching_rubric'])
+
+            # Format the prompt in one step
+            prompt = prompt_template.format(
+                coaching_rubric=rubric_string,
+                call_transcript=transcript_text
+            )
+
+            response = await self.flash_model.ainvoke(prompt)
+            return Helper.extract_json_from_text(response.content)
+        except Exception as e:
+            logger.error(f"Error in Agent Coaching Report agent: {e}", exc_info=True)
+            # Return the error in the new JSON structure
+            return {"agent_coaching_report": {"coaching_events": [{"error": str(e)}]}}

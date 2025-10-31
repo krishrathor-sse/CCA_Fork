@@ -19,7 +19,7 @@ from .logger import get_logger
 from .s3_helper import S3Helper
 from .email_service import EmailService, EmailServiceLocalSingleton
 from app.core import config
-
+from fastapi import HTTPException
 logger = get_logger(__name__)
 
 
@@ -273,7 +273,8 @@ class AudioProcessingService:
         tasks = [
             self.llm_service.agent_persona_analyzer(transcript_text),
             self.llm_service.agent_sop_adherence(transcript_text),
-            self.llm_service.agent_lead_scoring(transcript_text, pincode)
+            self.llm_service.agent_lead_scoring(transcript_text, pincode),
+            self.llm_service.agent_coaching_report(transcript_text)
         ]
         results = await asyncio.gather(*tasks)
 
@@ -431,3 +432,107 @@ class AudioProcessingService:
         except Exception as e:
             logger.error(f"Error in reprocess_single_document for call_id {transcription_data.get('call_id')}: {e}",
                          exc_info=True)
+
+    async def reanalyze_sop_adherence(
+            self,
+            collection_name: str,
+            call_id: str = None,
+            limit: int = None
+    ):
+        """
+        Rerun SOP adherence analysis on existing documents and update MongoDB.
+
+        Args:
+            collection_name: MongoDB collection to process
+            call_id: Optional specific call_id to process (if None, processes all)
+            limit: Optional limit on number of documents to process
+        """
+        try:
+            # Build query filter
+            query_filter = {}
+            if call_id:
+                query_filter["call_id"] = call_id
+
+            # Fetch documents from MongoDB
+            if call_id:
+                documents = [self.db_util.find_document(query_filter, collection_name)]
+                if not documents[0]:
+                    logger.warning(f"No document found with call_id: {call_id}")
+                    return {"processed": 0, "errors": 0, "message": "No document found"}
+            else:
+                documents = self.db_util.find_all_documents(
+                    collection_name=collection_name
+                )
+
+            logger.info(f"Found {len(documents)} documents to reanalyze for SOP adherence")
+
+            processed_count = 0
+            error_count = 0
+
+            for doc in documents:
+                try:
+                    # Extract transcription data
+                    transcription = doc.get("transcription")
+                    current_call_id = doc.get("call_id")
+
+                    if not transcription:
+                        logger.warning(f"No transcription found for call_id: {current_call_id}")
+                        error_count += 1
+                        continue
+
+                    # Convert transcription to text format
+                    transcript_text = self.helper.transition_to_conversation(transcription)
+
+                    # Run SOP adherence analysis
+                    logger.info(f"Reanalyzing SOP adherence for call_id: {current_call_id}")
+                    sop_result = await self.llm_service.agent_sop_adherence(transcript_text)
+
+                    if "error" in sop_result:
+                        logger.error(f"SOP analysis failed for call_id {current_call_id}: {sop_result}")
+                        error_count += 1
+                        continue
+
+                    # Update only the SOP-related fields in MongoDB
+                    update_fields = {}
+                    if "overall_pitch_score" in sop_result:
+                        update_fields["overall_pitch_score"] = sop_result["overall_pitch_score"]
+                    if "sectional_pitch_scores" in sop_result:
+                        update_fields["sectional_pitch_scores"] = sop_result["sectional_pitch_scores"]
+                    if "pitch_sop_detection" in sop_result:
+                        update_fields["pitch_sop_detection"] = sop_result["pitch_sop_detection"]
+
+                    # Add reanalysis timestamp
+                    update_fields["sop_reanalyzed_at"] = datetime.now(ZoneInfo("UTC")).isoformat()
+
+                    # Update document in MongoDB
+                    query = {"call_id": current_call_id}
+                    update_op = {"$set": update_fields}
+
+                    self.db_util.update_documents(
+                        updates=[{"filter": query, "update": update_op}],
+                        collection_name=collection_name
+                    )
+
+                    processed_count += 1
+                    logger.info(f"Successfully updated SOP analysis for call_id: {current_call_id}")
+
+                except Exception as e:
+                    logger.error(f"Error reanalyzing call_id {doc.get('call_id', 'unknown')}: {e}", exc_info=True)
+                    error_count += 1
+                    continue
+
+            logger.info(f"SOP reanalysis completed. Processed: {processed_count}, Errors: {error_count}")
+
+            return {
+                "processed": processed_count,
+                "errors": error_count,
+                "total_documents": len(documents),
+                "message": f"Successfully reanalyzed {processed_count} documents"
+            }
+
+        except Exception as e:
+            logger.error(f"Error in reanalyze_sop_adherence: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error during SOP reanalysis: {str(e)}"
+            )

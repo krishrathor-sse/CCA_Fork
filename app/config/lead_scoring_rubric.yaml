@@ -1,89 +1,104 @@
-# config/lead_scoring_rubric.yaml
+# config/transcript_scoring_rubric.yaml
 #
-# This file defines the editable business logic for lead scoring.
-# 'source' tells the AI where to look ('Transcript' or 'Metadata').
-# 'weight' (1.0 or 0.5) tells the AI the factor's importance.
-# 'definitions' contain the specific criteria for 'Hot', 'Moderate', and 'Cold'.
+# This is the SINGLE SOURCE OF TRUTH for all 10 scoring factors.
+# AI_obtained: 1 -> Will be sent to the LLM for analysis.
+# AI_obtained: 0 -> Will be handled by the backend helper function.
 
 scoring_factors:
   - factor: "Purchase Timeline"
+    AI_obtained: 1
     weight: 1.0
     source: "Transcript"
+    description: "What is the customer's stated timeline for making the purchase? (e.g., 'within this month', 'after 3 months', 'we'll see')."
     definitions:
       Hot: "within same month"
       Moderate: "Upto 2 months"
       Cold: "Dekhenge, Sochenge, > 3 months"
 
   - factor: "Follow up Timeline"
+    AI_obtained: 1
     weight: 0.5
     source: "Transcript"
+    description: "What is the agreed-upon date or timeframe for the next agent follow-up? (e.g., 'call me tomorrow', 'in 3-7 days', 'after a week')."
     definitions:
       Hot: "next follow up date < 3 days"
       Moderate: "next follow up date 3-7 days"
       Cold: "next follow up date > 7 days"
 
   - factor: "Network Effect"
+    AI_obtained: 1
     weight: 1.0
     source: "Transcript"
+    description: "Does the customer mention any prior knowledge of SolarSquare or solar in general? (e.g., 'my friend has one', 'I saw on social media', 'no idea')."
     definitions:
       Hot: "Someone in friend/family has already installed plant from SSE"
       Moderate: "Heard through social media/Has seen installed plants/Heard about solarsquare"
       Cold: "No previous knowledge"
 
   - factor: "Decision Maker availability"
+    AI_obtained: 1
     weight: 0.5
     source: "Transcript"
+    description: "Who does the customer say is the main decision-maker? (e.g., 'I am', 'I need to talk to my father/wife', 'I'll think about it')."
     definitions:
       Hot: "main decision maker is available OR i am the decision maker"
       Moderate: "I will talk with my father/brother/wife..."
       Cold: "Will think / will talk"
 
   - factor: "Market Research"
+    AI_obtained: 1
     weight: 0.5
     source: "Transcript"
+    description: "Has the customer already done research, spoken to competitors, or received quotes? (e.g., 'I have other quotes', 'heard about solar')."
     definitions:
       Hot: "Has quotations already"
       Moderate: "Heard about solar"
       Cold: "No market research"
 
   - factor: "Price/Discount"
+    AI_obtained: 1
     weight: 1.0
     source: "Transcript"
+    description: "Is the customer actively discussing price, discounts, or financing? (e.g., 'what's your best price?', 'any EMI options?', 'not discussing price')."
     definitions:
       Hot: "Cx spending lot of time on discount discussion OR CX is asking about finance options himself"
-      Cold: "Not discussing price/discount at all" # Note: CSV has this for Mod/Cold
-
-  - factor: "Lead creation to meeting done timeline"
-    weight: 1.0
-    source: "Metadata"
-    metadata_key: "Lead creation to meeting done timeline"
-    definitions:
-      Hot: "MD within 5-7 days"
-      Moderate: "MD within 10-12 days"
-      Cold: "MD > 15 days"
+      Cold: "Not discussing price/discount at all"
 
   - factor: "Profession"
+    AI_obtained: 1
     weight: 0.5
-    source: "Metadata"
-    metadata_key: "Profession"
+    source: "Transcript"
+    description: "Does the customer mention their profession? (e.g., 'I'm in the service class', 'I run a local business'). This is often part of rapport building."
     definitions:
       Hot: "Service class (Govt/Pvt both)"
       Cold: "Local Businessman"
 
-  - factor: "Pincode (meeting to order Conversion %)"
-    weight: 1.0
-    source: "Metadata"
-    metadata_key: "Pincode (meeting to order Conversion %)"
-    definitions:
-      Hot: "High"
-      Moderate: "Mod"
-      Cold: "Low"
-
   - factor: "Cx Age"
+    AI_obtained: 1
     weight: 0.5
-    source: "Metadata"
-    metadata_key: "Cx Age"
+    source: "Transcript"
+    description: "Does the customer mention their age, or can it be inferred? (e.g., 'my son is in college', 'I am retiring next year')."
     definitions:
       Hot: "35-55"
       Moderate: "55-65"
       Cold: "65+"
+
+  - factor: "Lead creation to meeting done timeline"
+    AI_obtained: 0
+    weight: 1.0
+    source: "Backend"
+    description: "Time (in days) between lead creation and this meeting (from backend data)."
+    definitions:
+      Hot: "MD within 10 days" # From CSV
+      Moderate: "Md within 10-15 days" # From CSV
+      Cold: "MD > 15 days" # From CSV
+
+  - factor: "Pincode (meeting to order Conversion %)"
+    AI_obtained: 0
+    weight: 1.0
+    source: "Backend"
+    description: "The lead's pincode conversion rate category (from backend data)."
+    definitions:
+      Hot: "High"
+      Moderate: "Mod"
+      Cold: "Low"
