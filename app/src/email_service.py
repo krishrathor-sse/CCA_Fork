@@ -8,7 +8,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.application import MIMEApplication
 from fastapi_mail import FastMail, MessageSchema, ConnectionConfig
-
+from pydantic import SecretStr
 from app.core import config
 from .logger import get_logger
 

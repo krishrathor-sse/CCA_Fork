@@ -9,10 +9,12 @@ json-repair
 pymongo
 motor
 boto3
-fastapi-mail
-moviepy==1.0.3
+fastapi-mail==1.5.0
+pydantic==2.11.0
+moviepy
 charset-normalizer
 chardet
+
 
 # ---- LangChain Stack (compatible set) ----
 langchain==0.3.27
