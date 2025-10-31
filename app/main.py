@@ -134,13 +134,21 @@ async def full_audio_analysis(
     lead_id: str = Form(..., description="The unique ID of the lead."),
     uploader_email: str = Form(..., description="Email address to send the final report to."),
     uploader_name: str = Form(..., description="Name of the person uploading the file."),
+     sales_channel: str = Form(..., description="Sales channel - must be either 'IS' or 'FS'."),
     audio_service: AudioProcessingService = Depends(get_audio_service),
+    
 ):
     """
     Accepts an audio file (either via upload or S3 URI) and metadata, 
     and schedules it for background processing.
     """
     client_ip = request.client.host if request.client else "unknown"
+     # Validate sales_channel
+    if sales_channel not in ["IS", "FS"]:
+        raise HTTPException(
+            status_code=400,
+            detail="sales_channel must be either 'IS' or 'FS'"
+        )
 
     if not audio_file and not s3_uri:
         raise HTTPException(
@@ -163,7 +171,8 @@ async def full_audio_analysis(
             filename = s3_uri.split("/")[-1]
             call_id = os.path.splitext(filename)[0]
             logger.info(
-                f"Request accepted from IP: {client_ip} for S3 URI: {s3_uri}. Assigned Call ID: {call_id}"
+                f"Request accepted from IP: {client_ip} for S3 URI: {s3_uri}. Assigned Call ID: {call_id}",
+                f"Assigned Call ID: {call_id}, Sales Channel: {sales_channel}"
             )
             # Create a temporary file to store the downloaded audio
             with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{filename}") as tmp:
@@ -214,12 +223,14 @@ async def full_audio_analysis(
         lead_id=lead_id,
         uploader_email=uploader_email,
         uploader_name=uploader_name,
+         sales_channel=sales_channel,
     )
 
     return {
         "message": "Your request has been accepted. The analysis will be processed in the background, and a notification will be sent to the provided email upon completion.",
         "call_id": call_id,
         "lead_id": lead_id,
+        "sales_channel": sales_channel,
     }
 
 @app.post("/api/ask-question", tags=["Q&A"])

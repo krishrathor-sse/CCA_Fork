@@ -120,6 +120,7 @@ class AudioProcessingService:
             lead_id: str,
             uploader_email: str,
             uploader_name: str,
+            sales_channel: str,
     ):
         """
         Handles the full pipeline in the background using a temp file path,
@@ -171,6 +172,7 @@ class AudioProcessingService:
             transcription_result['SC'] = sc_name
 
             analysis_result = await self._analyze_transcription(transcription_result, lead_pincode)
+            analysis_result["sales_channel"] = sales_channel
 
             query = {"call_id": call_id}
             self.db_util.upsert_document(
