@@ -152,7 +152,7 @@ class AudioProcessingService:
                 logger.warning(f"No lead details found for lead_id: {lead_id}")
                 current_time = datetime.now(ZoneInfo("UTC"))
                 processed_dt = current_time.strftime("%d/%m/%y %H:%M:%S")
-                utc_timestamp = processed_dt.isoformat()
+                utc_timestamp = current_time.isoformat()
 
             # Pass the file path and filename down to the transcription stage.
             if not os.path.exists('transcription_debug.json'):
