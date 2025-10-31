@@ -131,6 +131,7 @@ class AudioProcessingService:
             lead_details = await fetch_lead_and_sc_details(lead_id)
             customer_name = None
             sc_name = None
+            lead_pincode=""
 
             if lead_details:
                 customer_name = lead_details.get("customer_first_name")
