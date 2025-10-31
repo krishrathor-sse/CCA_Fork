@@ -171,8 +171,7 @@ async def full_audio_analysis(
             filename = s3_uri.split("/")[-1]
             call_id = os.path.splitext(filename)[0]
             logger.info(
-                f"Request accepted from IP: {client_ip} for S3 URI: {s3_uri}. Assigned Call ID: {call_id}",
-                f"Assigned Call ID: {call_id}, Sales Channel: {sales_channel}"
+                f"Request accepted from IP: {client_ip} for S3 URI: {s3_uri}. Assigned Call ID: {call_id}, Sales Channel: {sales_channel}"
             )
             # Create a temporary file to store the downloaded audio
             with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{filename}") as tmp:
