@@ -83,7 +83,7 @@ class MongoDBService:
 
                 current_time = datetime.now(ZoneInfo("UTC"))
                 meeting_timestamp = current_time.strftime("%d/%m/%y %H:%M:%S")
-                utc_timestamp = meeting_timestamp.isoformat()
+                utc_timestamp = current_time.isoformat()
                 logger.info(f"Using current time as fallback for timestamps")
 
             # Convert timestamps to Python timestamps if they exist (existing logic)
