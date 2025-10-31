@@ -20,6 +20,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && rm -rf /root/.cache/pip \
     && find /app -type d -name '__pycache__' -exec rm -rf {} +
 
+RUN pip install --no-cache-dir --force-reinstall fastapi-mail==1.5.0 pydantic==2.11.0
 # Expose port
 EXPOSE 9050
 
