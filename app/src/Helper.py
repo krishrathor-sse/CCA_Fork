@@ -5,7 +5,10 @@ import yaml
 import librosa
 import numpy as np
 import soundfile as sf
-from moviepy import VideoFileClip
+try:
+    from moviepy import VideoFileClip
+except ImportError:
+    from moviepy.editor import VideoFileClip
 from pypdf import PdfReader
 from typing import List, Dict
 from json_repair import repair_json
