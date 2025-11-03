@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /home/ubuntu/lock_right
+cd /home/ubuntu/cca
 
 # Kill any process using port 8045
 PORT=8045
