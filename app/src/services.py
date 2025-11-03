@@ -197,7 +197,7 @@ class AudioProcessingService:
             )
             logger.info(f"Successfully upserted full analysis for Call ID: {call_id}")
 
-            if os.getenv("DEBUG", False):
+            if os.getenv("DEBUG", "True")=="True":
                 await self.email_service_singleton.send_analysis_complete_email(
                     recipient_email=uploader_email,
                     uploader_name=uploader_name,

@@ -26,6 +26,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.core import config
+from app.src.Helper import Helper
 from app.src.logger import get_logger
 from app.src.services import AudioProcessingService
 from app.src.llm_service import LLMService
@@ -138,7 +139,7 @@ async def full_audio_analysis(
             # Create a temporary file to store the downloaded audio
             with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{filename}") as tmp:
                 temp_file_path = tmp.name
-                
+
                 # Download the file from S3
                 try:
                     s3_client = boto3.client("s3")
@@ -148,6 +149,11 @@ async def full_audio_analysis(
                     
                     logger.info(f"Downloading s3://{bucket_name}/{object_key} to {temp_file_path}")
                     s3_client.download_file(bucket_name, object_key, temp_file_path)
+                    if temp_file_path.endswith('.mp4'):
+                        helper=Helper()
+                        audio_path=helper.video_to_audio(temp_file_path)
+                        os.remove(temp_file_path)
+                        temp_file_path=audio_path
                 except ClientError as e:
                     logger.error(f"Failed to download file from S3 URI '{s3_uri}': {e}", exc_info=True)
                     raise HTTPException(status_code=500, detail=f"Could not download file from S3: {e}")
@@ -162,7 +168,11 @@ async def full_audio_analysis(
             with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{filename}") as tmp:
                 shutil.copyfileobj(audio_file.file, tmp)
                 temp_file_path = tmp.name
-                
+                if temp_file_path.endswith('.mp4'):
+                    helper=Helper()
+                    audio_path=helper.video_to_audio(temp_file_path)
+                    os.remove(temp_file_path)
+                    temp_file_path=audio_path
 
         logger.info(f"Saved input file to temporary path: {temp_file_path}")
 
