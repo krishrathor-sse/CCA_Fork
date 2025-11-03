@@ -1,0 +1,22 @@
+version: 0.0
+os: linux
+files:
+  - source: /
+    destination: /home/ubuntu/cca
+    overwrite: yes
+
+hooks:
+  BeforeInstall:
+    - location: .aws/cleanup.sh
+      timeout: 300
+      runas: ubuntu
+
+  AfterInstall:
+    - location: .aws/setup_venv.sh
+      timeout: 600
+      runas: ubuntu
+
+  ApplicationStart:
+    - location: .aws/start_app.sh
+      timeout: 300
+      runas: ubuntu
