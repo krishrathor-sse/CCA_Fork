@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-
+cd /home/ubuntu
+sudo chmod -R 777 cca/
 cd /home/ubuntu/cca
 
 aws secretsmanager get-secret-value --secret-id AIML/CCA --query 'SecretString' --output text  > /home/ubuntu/cca/.env
