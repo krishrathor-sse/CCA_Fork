@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import librosa
 from fastapi import UploadFile
 from langsmith import traceable
-
+import soundfile as sf
 from .llm_service import LLMService
 from .mongoUtil import MongoUtil
 from .mongodb_service import fetch_lead_and_sc_details
@@ -96,7 +96,7 @@ class AudioProcessingService:
                 })
 
         # Process chunks with multiprocessing
-        with multiprocessing.Pool(processes=multiprocessing.cpu_count() - 1) as pool:
+        with multiprocessing.Pool(processes=multiprocessing.cpu_count() - 2) as pool:
             results = pool.map(transcribe_chunk_worker, chunk_infos)
 
         # Filter successful results and sort by sequence
@@ -234,8 +234,13 @@ class AudioProcessingService:
             # The file is already saved, so we directly upload from the provided path.
             self.s3_helper.upload_to_s3(temp_file_path, unique_object_key)
 
-            y, sr = librosa.load(temp_file_path, sr=None)
-            duration = librosa.get_duration(y=y, sr=sr)
+            with sf.SoundFile(temp_file_path) as audio_file:
+                sr = audio_file.samplerate
+                total_frames = len(audio_file)
+                duration = total_frames / sr if sr else 0.0
+
+            # y, sr = librosa.load(temp_file_path, sr=None)
+            # duration = librosa.get_duration(y=y, sr=sr)
 
             transcription_content = None
             if duration < 15 * 60:
@@ -243,7 +248,7 @@ class AudioProcessingService:
                 if not presigned_url: raise ValueError("Failed to get presigned URL.")
                 transcription_content = self.llm_service.transcribe_audio(presigned_url)
             else:
-                chunks_list = self.helper.slice_and_save_audio_librosa((y, sr))
+                chunks_list = self.helper.slice_and_save_audio_librosa(temp_file_path)
 
                 # Use sequence tracking for chunks
                 sequenced_chunks = self.split_audio_with_sequence(chunks_list)

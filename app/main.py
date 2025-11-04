@@ -370,6 +370,11 @@ async def full_audio_analysis_with_file(
         with tempfile.NamedTemporaryFile(delete=False, dir=config.TEMP_DIR, suffix=f"-{audio_file.filename}") as tmp:
             shutil.copyfileobj(audio_file.file, tmp)
             temp_file_path = tmp.name
+            if temp_file_path.endswith('.mp4'):
+                helper=Helper()
+                audio_path=helper.video_to_audio(temp_file_path)
+                os.remove(temp_file_path)
+                temp_file_path=audio_path
         logger.info(f"Saved uploaded file to temporary path: {temp_file_path}")
     except Exception as e:
         logger.error(f"Failed to save uploaded file: {e}", exc_info=True)

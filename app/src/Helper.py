@@ -69,18 +69,19 @@ class Helper:
             logger.error(f"Failed to convert video to audio: {e}", exc_info=True)
             raise
 
-    def slice_and_save_audio_librosa(self, audio_info, min_silence_len=1.0, silence_thresh_db=-30,
+    def slice_and_save_audio_librosa(self, audio_path, min_silence_len=1.0, silence_thresh_db=-30,
                                      min_length=14.5 * 60):
         """
         Slices a large audio file into smaller chunks based on silence detection.
         This implementation is complex and tailored for long audio files to avoid memory issues.
         """
-        y, sr = audio_info
+        y, sr = librosa.load(audio_path)
+
         logger.info(f"Slicing audio with length {len(y) / sr:.2f} seconds.")
 
         # This logic for splitting based on silence is complex and remains as is.
         # The key change is using the centralized config for output paths.
-        non_silent_intervals = librosa.effects.split(y, top_db=-silence_thresh_db)
+        non_silent_intervals = librosa.effects.split(y, top_db=silence_thresh_db)
 
         chunks = []
         current_chunk_start = 0
