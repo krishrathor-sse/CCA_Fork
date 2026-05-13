@@ -1,0 +1,142 @@
+# Reviewer Nudges v1 — contract for LLM outputs (subset taxonomy; full Zipteams tables = future).
+schema_version: "1"
+
+meeting_outcomes:
+  - id: closed_won
+    label: "Closed / Won"
+  - id: qualified_no_close
+    label: "Qualified but Didn't Close"
+  - id: not_qualified
+    label: "Not Qualified"
+  - id: disqualified_no_fit
+    label: "Disqualified / No Fit"
+
+# When meeting_outcome is `not_qualified`, choose zero or more of these (ids only).
+not_qualified_tags:
+  - id: nq_no_need
+    label: "No clear need / use-case"
+    description: "Prospect lacks a believable roof/load or solar need."
+  - id: nq_wrong_geo
+    label: "Service area / pincode mismatch"
+    description: "Location outside serviceable territory or regulatory block."
+  - id: nq_bad_timing
+    label: "Timeline not viable (construction, travel, life event)"
+    description: "Install or decision pushed beyond reasonable sales window."
+  - id: nq_budget_gap
+    label: "Hard budget ceiling vs system size"
+    description: "Explicit budget too low for viable solution after discussion."
+  - id: nq_data_fraud
+    label: "Data quality / fraud signals"
+    description: "Inconsistent identity, fake contact, or obvious lead farming."
+  - id: nq_language_barrier
+    label: "Could not establish workable conversation"
+    description: "Language, connectivity, or participation prevented qualification."
+  - id: nq_competitor_locked
+    label: "Already committed elsewhere"
+    description: "Signed or paid with another vendor; no realistic reopen."
+  - id: nq_install_blocker
+    label: "Structural / technical hard blocker"
+    description: "Roof type, shading, load, or sanction issues that disqualify."
+
+# When meeting_outcome is `qualified_no_close`, pick exactly one cohort_key and tags only from that cohort.
+cohorts_qualified_no_close:
+  - cohort_key: price_finance
+    label: "Price & financing friction"
+    description: "ROI, ticket size, EMI, or margin objections without losing fit."
+    tags:
+      - id: pf_emi_objection
+        label: "EMI / loan concern"
+        description: "Customer hesitates on EMI terms, eligibility, or hidden costs."
+      - id: pf_tariff_compare
+        label: "Per-unit / LCOE comparison"
+        description: "Comparing Rs/kWh or payback vs grid or other quotes."
+      - id: pf_discount_pressure
+        label: "Discount / negotiation deadlock"
+        description: "Asks for steep discount or match that was not closed."
+      - id: pf_payment_terms
+        label: "Advance / milestone discomfort"
+        description: "Unease with advance, scheduling, or payment milestones."
+      - id: pf_addon_confusion
+        label: "Add-on line-items unclear"
+        description: "Protection plan, structure, or BOS line items caused hesitation."
+      - id: pf_value_proof_gap
+        label: "Value proof insufficient"
+        description: "Needed more case studies, savings math, or guarantees."
+      - id: pf_roi_timeline
+        label: "Payback horizon too long"
+        description: "Customer signals payback window feels too far out."
+
+  - cohort_key: timing_readiness
+    label: "Timing & readiness"
+    description: "Interested but not ready to commit on timeline."
+    tags:
+      - id: tr_family_discussion
+        label: "Discuss with family first"
+        description: "Deferred to spouse or family member not on call."
+      - id: tr_event_anchor
+        label: "Awaiting life / property event"
+        description: "Loan closure, possession, renovation, or travel tied decision."
+      - id: tr_season_bias
+        label: "Season / weather preference"
+        description: "Wants to revisit after monsoon, summer, or festival."
+      - id: tr_install_slowness
+        label: "Perceived slow install / logistics"
+        description: "Worried about crew availability, duration, or disruption."
+      - id: tr_explore_only
+        label: "Early exploration mode"
+        description: "Explicitly researching; no decision target in 30–60 days."
+      - id: tr_followup_slip
+        label: "Follow-up date slipped"
+        description: "Agreed next step missed or pushed multiple times."
+
+  - cohort_key: trust_competition
+    label: "Trust, brand, competition"
+    description: "Vendor trust or competitive alternatives blocked closure."
+    tags:
+      - id: tc_incumbent_quote
+        label: "Incumbent vendor favor"
+        description: "Lean toward existing quote or relationship."
+      - id: tc_social_proof
+        label: "References / installs nearby needed"
+        description: "Asked for neighbours, photos, or live sites not satisfied."
+      - id: tc_quality_worry
+        label: "Quality / warranty skepticism"
+        description: "Fear on panels, inverter, or workmanship despite pitch."
+      - id: tc_online_reviews
+        label: "Negative sentiment / reviews"
+        description: "Mentions poor reviews, delays, or social media noise."
+      - id: tc_brand_compare
+        label: "National brand preference"
+        description: "Preference for larger brand even at higher price."
+      - id: tc_transparency
+        label: "Transparency / hidden charge worry"
+        description: "Suspects unstated fees, structure costs, or contract risk."
+      - id: tc_escalation_path
+        label: "Requested supervisor / second opinion"
+        description: "Wanted senior review or internal approval before signing."
+
+  - cohort_key: decision_authority
+    label: "Decision authority & process"
+    description: "Decision maker, paperwork, or internal approval not completed."
+    tags:
+      - id: da_dm_not_on_call
+        label: "Economic buyer absent"
+        description: "Owner / bill-payer not available on call."
+      - id: da_multi_stakeholder
+        label: "Multi-party sign-off"
+        description: "Society, partners, or co-owner alignment pending."
+      - id: da_legal_docs
+        label: "Documentation / title pending"
+        description: "Awaiting registration, NOC, or bank paperwork."
+      - id: da_internal_approval
+        label: "Internal finance / committee"
+        description: "Corporate, CA, or family CFO approval outstanding."
+      - id: da_procurement_rule
+        label: "Procurement / tender path"
+        description: "Must run comparative quotes or formal bid."
+      - id: da_signature_delay
+        label: "Signature logistics"
+        description: "Docusign, physical sign, or co-applicant signing delayed."
+      - id: da_price_approval
+        label: "Need sign-off on final price"
+        description: "Final number requires another person's yes."

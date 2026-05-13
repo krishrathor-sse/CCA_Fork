@@ -1,6 +1,7 @@
 import yaml
 import json
 import os
+from datetime import datetime, timezone
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 from langsmith import traceable
@@ -56,6 +57,7 @@ class LLMService:
             "customer_persona_rubric": config.CX_PERSONA_RUBRIC_FILE,
             "pitch_sop_rubric": config.PITCH_SOP_RUBRIC_FILE,
             "agent_coaching_rubric": config.AGENT_COACHING_RUBRIC_FILE,
+            "reviewer_nudges_rubric": config.REVIEWER_NUDGES_RUBRIC_FILE,
         }
 
         for key, file_path in rubric_files.items():
@@ -68,6 +70,118 @@ class LLMService:
                 rubric_data[key] = {}  # Prevent crash
 
         return rubric_data
+
+    def _cohort_tag_whitelist(self) -> Dict[str, set]:
+        rub = self.rubrics.get("reviewer_nudges_rubric") or {}
+        cohort_map: Dict[str, set] = {}
+        for c in rub.get("cohorts_qualified_no_close", []) or []:
+            if not isinstance(c, dict):
+                continue
+            ck = c.get("cohort_key")
+            if not ck:
+                continue
+            cohort_map[ck] = {
+                t["id"] for t in (c.get("tags") or [])
+                if isinstance(t, dict) and t.get("id")
+            }
+        return cohort_map
+
+    def _sanitize_reviewer_nudges_inner(self, block: Dict[str, Any]) -> Dict[str, Any]:
+        """Drop tags outside YAML whitelist; normalize required keys for storage."""
+        rub = self.rubrics.get("reviewer_nudges_rubric") or {}
+        allowed_outcomes = {
+            o["id"] for o in rub.get("meeting_outcomes", [])
+            if isinstance(o, dict) and o.get("id")
+        }
+        allowed_nq = {
+            t["id"] for t in rub.get("not_qualified_tags", []) or []
+            if isinstance(t, dict) and t.get("id")
+        }
+        cohort_tag_map = self._cohort_tag_whitelist()
+        warnings: List[str] = []
+
+        outcome = block.get("meeting_outcome")
+        if outcome not in allowed_outcomes:
+            if outcome is not None:
+                warnings.append(f"invalid_meeting_outcome:{outcome}")
+            outcome = "not_qualified"
+
+        conf = block.get("outcome_confidence", "medium")
+        if conf not in ("low", "medium", "high"):
+            warnings.append("invalid_outcome_confidence")
+            conf = "medium"
+
+        rationale = str(block.get("outcome_rationale") or "")[:500]
+        preview = str(block.get("nudges_preview") or "")[:200]
+
+        def _clean_tag_item(item: Any) -> Dict[str, Any]:
+            if not isinstance(item, dict):
+                return {}
+            tid = item.get("id")
+            rs = str(item.get("rationale_snippet") or "")[:500]
+            cites = item.get("citations") or []
+            if not isinstance(cites, list):
+                cites = []
+            cites_out = [str(c) for c in cites if c is not None][:5]
+            return {"id": tid, "rationale_snippet": rs, "citations": cites_out}
+
+        not_qualified_tags: List[Dict[str, Any]] = []
+        for item in block.get("not_qualified_tags") or []:
+            cleaned = _clean_tag_item(item)
+            tid = cleaned.get("id")
+            if not tid or tid not in allowed_nq:
+                if tid:
+                    warnings.append(f"dropped_nq_tag:{tid}")
+                continue
+            not_qualified_tags.append(cleaned)
+
+        qnc_in = block.get("qualified_no_close")
+        qualified_no_close: Any = None
+        if outcome == "qualified_no_close":
+            if isinstance(qnc_in, dict):
+                ck = qnc_in.get("cohort_key")
+                if ck not in cohort_tag_map:
+                    if ck is not None:
+                        warnings.append(f"invalid_cohort_key:{ck}")
+                    ck = None
+                allowed_tags = cohort_tag_map.get(ck, set()) if ck else set()
+                cohort_tags: List[Dict[str, Any]] = []
+                for item in qnc_in.get("cohort_tags") or []:
+                    cleaned = _clean_tag_item(item)
+                    tid = cleaned.get("id")
+                    if not tid or tid not in allowed_tags:
+                        if tid:
+                            warnings.append(f"dropped_cohort_tag:{tid}")
+                        continue
+                    cohort_tags.append(cleaned)
+                qualified_no_close = {"cohort_key": ck, "cohort_tags": cohort_tags}
+            else:
+                warnings.append("missing_qualified_no_close_object")
+                qualified_no_close = {"cohort_key": None, "cohort_tags": []}
+        else:
+            if qnc_in not in (None, {}):
+                warnings.append("qualified_no_close_ignored_for_outcome")
+
+        if outcome in ("closed_won", "qualified_no_close"):
+            not_qualified_tags = []
+
+        meta = block.get("model_meta")
+        if not isinstance(meta, dict):
+            meta = {}
+
+        out = {
+            "version": str(block.get("version") or "1"),
+            "meeting_outcome": outcome,
+            "outcome_confidence": conf,
+            "outcome_rationale": rationale,
+            "nudges_preview": preview,
+            "not_qualified_tags": not_qualified_tags,
+            "qualified_no_close": qualified_no_close,
+            "model_meta": meta,
+        }
+        if warnings:
+            out["validation_warnings"] = warnings
+        return out
 
     def _filter_rubric_factors(self, full_rubric: dict, ai_obtained: int) -> dict:
         """
@@ -355,3 +469,61 @@ class LLMService:
             logger.error(f"Error in Agent Coaching Report agent: {e}", exc_info=True)
             # Return the error in the new JSON structure
             return {"agent_coaching_report": {"coaching_events": [{"error": str(e)}]}}
+
+    @traceable(name="Agent: Reviewer Nudges v1")
+    async def reviewer_nudges_analyzer(self, transcript_text: str) -> Dict[str, Any]:
+        """Structured reviewer nudges: meeting outcome + whitelisted tags (v1 subset)."""
+        logger.info("Executing Reviewer Nudges v1 agent.")
+        rub = self.rubrics.get("reviewer_nudges_rubric")
+        if not rub:
+            logger.error("reviewer_nudges_rubric missing or empty.")
+            return {
+                "reviewer_nudges_v1": {
+                    "version": "1",
+                    "error": "reviewer_nudges_rubric not loaded",
+                }
+            }
+
+        prompt_template = self.prompts.get("reviewer_nudges_prompt")
+        if not prompt_template:
+            logger.error("reviewer_nudges_prompt missing from prompt file.")
+            return {
+                "reviewer_nudges_v1": {
+                    "version": "1",
+                    "error": "reviewer_nudges_prompt missing",
+                }
+            }
+
+        try:
+            rubric_string = yaml.dump(rub)
+            prompt = prompt_template.format(
+                reviewer_nudges_rubric=rubric_string,
+                call_transcript=transcript_text,
+            )
+            response = await self.flash_model.ainvoke(prompt)
+            parsed = Helper.extract_json_from_text(response.content)
+            if not isinstance(parsed, dict):
+                return {"reviewer_nudges_v1": {"version": "1", "error": "invalid_llm_json"}}
+
+            block = parsed.get("reviewer_nudges_v1")
+            if block is None and any(
+                k in parsed for k in ("meeting_outcome", "qualified_no_close", "not_qualified_tags")
+            ):
+                block = parsed
+            if not isinstance(block, dict):
+                return {"reviewer_nudges_v1": {"version": "1", "error": "missing_reviewer_nudges_v1_key"}}
+
+            inner = self._sanitize_reviewer_nudges_inner(block)
+            nq_n = len(inner.get("not_qualified_tags") or [])
+            qnc = inner.get("qualified_no_close")
+            ct = 0
+            if isinstance(qnc, dict):
+                ct = len(qnc.get("cohort_tags") or [])
+            meta = dict(inner.get("model_meta") or {})
+            meta["sanitized_at_utc"] = datetime.now(timezone.utc).isoformat()
+            meta["validated_tag_count"] = nq_n + ct
+            inner["model_meta"] = meta
+            return {"reviewer_nudges_v1": inner}
+        except Exception as e:
+            logger.error(f"Error in Reviewer Nudges v1 agent: {e}", exc_info=True)
+            return {"reviewer_nudges_v1": {"version": "1", "error": str(e)}}

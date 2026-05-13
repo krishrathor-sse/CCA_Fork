@@ -339,3 +339,68 @@ agent_coaching_prompt: |
       ]
     }}
   }}
+
+reviewer_nudges_prompt: |
+  You are a precise revenue-operations analyst. Read the call transcript and classify the meeting using **only** the enums and tag ids defined in the **REVIEWER NUDGES RUBRIC** below.
+  Output descriptive reviewer nudges (evidence-backed); do **not** invent prescriptive next-step action tags.
+
+  Output a **single JSON object** with exactly one top-level key: `reviewer_nudges_v1`.
+  No markdown, no commentary outside JSON.
+
+  ---
+  **REVIEWER NUDGES RUBRIC (whitelist — ids and cohorts are mandatory):**
+  {reviewer_nudges_rubric}
+  ---
+
+  **CALL TRANSCRIPT (conversation):**
+  {call_transcript}
+  ---
+
+  **RULES:**
+  1. `reviewer_nudges_v1.version` must be the string `"1"`.
+  2. `meeting_outcome` must be exactly one of the rubric `meeting_outcomes[*].id` values.
+  3. `outcome_confidence` must be one of: `"low"`, `"medium"`, `"high"`.
+  4. `outcome_rationale`: one short sentence (max 35 words), grounded in the transcript.
+  5. If `meeting_outcome` is `qualified_no_close`:
+     * Set `qualified_no_close.cohort_key` to **exactly one** `cohort_key` from `cohorts_qualified_no_close` in the rubric.
+     * `qualified_no_close.cohort_tags` is a list (can be empty). Each item has:
+       - `id`: must be one of the allowed tag ids **for that cohort only**.
+       - `rationale_snippet`: max 25 words tying the tag to the call.
+       - `citations`: list of 1–3 short verbatim quotes from the transcript (or `[]` if none).
+     * Set `not_qualified_tags` to `[]`.
+  6. If `meeting_outcome` is `not_qualified` or `disqualified_no_fit`:
+     * `qualified_no_close` must be `null` (JSON null).
+     * `not_qualified_tags` is a list of objects: each `id` must come from rubric `not_qualified_tags`, plus `rationale_snippet` and `citations` as above.
+  7. If `meeting_outcome` is `closed_won`:
+     * `qualified_no_close` must be `null`.
+     * `not_qualified_tags` must be `[]`.
+     * You may still leave `cohort_summary` empty string.
+  8. Add `nudges_preview`: a single human-readable line (max 120 chars) summarizing the headline for dashboards.
+  9. Do **not** output any tag `id` that is not present in the rubric for the applicable cohort or not_qualified list.
+  10. `model_meta` object: include `analyzer`: `"reviewer_nudges_v1"` (omit real model id; backend may fill timestamps).
+
+  ---
+  **FINAL JSON SHAPE (example pattern only — use real ids from rubric):**
+  {{
+    "reviewer_nudges_v1": {{
+      "version": "1",
+      "meeting_outcome": "qualified_no_close",
+      "outcome_confidence": "medium",
+      "outcome_rationale": "Customer wants solar but asked to revisit after discussing with spouse.",
+      "nudges_preview": "Qualified — authority deferral; family sign-off pending",
+      "not_qualified_tags": [],
+      "qualified_no_close": {{
+        "cohort_key": "decision_authority",
+        "cohort_tags": [
+          {{
+            "id": "da_dm_not_on_call",
+            "rationale_snippet": "Buyer said spouse handles money decisions.",
+            "citations": ["I'll discuss with my wife and call back."]
+          }}
+        ]
+      }},
+      "model_meta": {{
+        "analyzer": "reviewer_nudges_v1"
+      }}
+    }}
+  }}
