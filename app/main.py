@@ -333,6 +333,50 @@ async def reanalyze_sop_adherence_sync(
         logger.error(f"Error in synchronous SOP reanalysis: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/api/reanalyze-reviewer-nudges", tags=["Internal Reprocessing"])
+async def reanalyze_reviewer_nudges(
+    background_tasks: BackgroundTasks,
+    request: SOPReanalysisRequest,
+    audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """
+    Recompute `reviewer_nudges_v1` on existing Mongo documents (transcript only).
+    """
+    logger.info(f"Starting reviewer nudges v1 reanalysis for collection: {request.collection_name}")
+    try:
+        background_tasks.add_task(
+            audio_service.reanalyze_reviewer_nudges_v1,
+            collection_name=request.collection_name,
+            call_id=request.call_id,
+            limit=request.limit,
+        )
+        return {
+            "message": "Reviewer nudges v1 reanalysis started in background",
+            "collection_name": request.collection_name,
+            "call_id": request.call_id or "all",
+            "limit": request.limit or "no limit",
+        }
+    except Exception as e:
+        logger.error(f"Error starting reviewer nudges reanalysis: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/reanalyze-reviewer-nudges-sync", tags=["Internal Reprocessing"])
+async def reanalyze_reviewer_nudges_sync(
+    request: SOPReanalysisRequest,
+    audio_service: AudioProcessingService = Depends(get_audio_service),
+):
+    """Synchronous reviewer nudges v1 refresh."""
+    logger.info(f"Synchronous reviewer nudges v1 for collection: {request.collection_name}")
+    try:
+        return await audio_service.reanalyze_reviewer_nudges_v1(
+            collection_name=request.collection_name,
+            call_id=request.call_id,
+            limit=request.limit,
+        )
+    except Exception as e:
+        logger.error(f"Error in synchronous reviewer nudges reanalysis: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.post(
     "/api/full-analysis-file-only",
     tags=["Internal Testing"],

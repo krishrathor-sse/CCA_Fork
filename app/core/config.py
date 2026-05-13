@@ -43,6 +43,7 @@ LEAD_SCORING_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "lead_scoring")
 CX_PERSONA_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "customer_persona")
 PITCH_SOP_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "pitch_sop")
 AGENT_COACHING_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "agent_coaching_rubric")
+REVIEWER_NUDGES_RUBRIC_FILE = ROOT_DIR / _config_ini.get("FILE", "reviewer_nudges_rubric")
 
 # --- Model Settings ---
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
