@@ -34,3 +34,6 @@ data/
 temp/
 Customer Call Center Dataset/
 contact_center/
+
+# Notebooks (large / may contain secrets)
+notebook/cc.ipynb
