@@ -2,6 +2,14 @@
 
 This project provides analytics for sales person contact centers, focusing on key metrics such as call volume, response times, customer satisfaction, and conversion rates. It enables sales teams to monitor performance, identify trends, and optimize customer interactions for improved sales outcomes.
 
+## Tech Stack
+
+- Python 3.12 + FastAPI + uvicorn
+- Google Gemini 2.5 (flash/pro/lite) via langchain-google-genai
+- MongoDB (motor async driver)
+- AWS S3 + CodeDeploy
+- Docker
+
 ##### Features
     - FastAPI backend for audio analysis
     - Google Gemini API for Diarization and Sentiment and emotion detection
