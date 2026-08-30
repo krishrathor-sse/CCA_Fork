@@ -16,6 +16,7 @@ This project provides analytics for sales person contact centers, focusing on ke
 
     1. Fill out your .env file according to .env.template.
     2. Create a venv [env] and pip install -r requirements.txt there and activate it by running <source [env]/bin/activate>.
+       If you encounter dependency conflicts (e.g. with the Gemini SDK), use requirements1.txt or requirements_fallback.txt as alternatives.
     3. Then Run <uvicorn app.main:app --host 0.0.0.0 --port [any port]>
     4. Follow the public link or localhost link, switch to /docs endpoint and try the /check API. Get result in json format
 
